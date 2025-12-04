@@ -1,0 +1,33 @@
+{
+  "name": "tiquetera-backend",
+  "version": "1.0.0",
+  "description": "API REST para la gestión de eventos y venta de tiquetes",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "keywords": [
+    "express",
+    "sql",
+    "rest-api"
+  ],
+  "author": "juanzuluaga_juanvalencia",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "compression": "^1.8.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-validator": "^7.3.1",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "morgan": "^1.10.1",
+    "sequelize": "^6.37.3",
+    "tedious": "^18.2.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.0"
+  }
+}
