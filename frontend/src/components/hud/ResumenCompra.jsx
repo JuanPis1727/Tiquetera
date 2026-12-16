@@ -1,0 +1,85 @@
+import { useState } from 'react';
+import { cop, nombreTribuna } from '../../lib/estados.js';
+import Temporizador from './Temporizador.jsx';
+
+export default function ResumenCompra({ catalogo, precio, mias, onQuitar, onVolar, onVence, onComprar, compra, onCerrarCompra }) {
+  const [modal, setModal] = useState(false);
+  const [form, setForm] = useState({ nombre: '', apellido: '', email: '' });
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState(null);
+  const a = catalogo.asientos;
+  const sectorPorId = new Map(catalogo.sectores.map((s) => [s.id, s]));
+  const items = [...mias.keys()].map((idx) => ({ idx, s: sectorPorId.get(a.sectorId[idx]), fila: a.fila[idx], numero: a.numero[idx], precio: precio[idx] }));
+  const total = items.reduce((t, i) => t + i.precio, 0);
+
+  const enviar = async (e) => {
+    e.preventDefault();
+    setEnviando(true); setError(null);
+    try { await onComprar(form); setModal(false); } catch (err) { setError(err.detalle ? `${err.message}` : err.message); } finally { setEnviando(false); }
+  };
+
+  return (
+    <>
+      <aside className="pointer-events-auto w-80 rounded-2xl border border-white/10 bg-slate-900/85 p-4 shadow-xl backdrop-blur">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-300">Tu compra</h2>
+          <Temporizador mias={mias} onVence={onVence} />
+        </div>
+        {!items.length && <p className="py-4 text-sm text-slate-400">Toca un puesto verde para verlo desde tu silla y seleccionarlo.</p>}
+        <ul className="max-h-60 space-y-2 overflow-y-auto pr-1">
+          {items.map((i) => (
+            <li key={i.idx} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-3 py-2 text-sm">
+              <button type="button" className="text-left hover:text-emerald-300" onClick={() => onVolar(i.idx)}>
+                <div className="font-medium">{nombreTribuna(i.s?.tribuna)} · S{i.s?.numeroSector}</div>
+                <div className="text-xs text-slate-400">Fila {i.fila} · Puesto {i.numero} · {cop(i.precio)}</div>
+              </button>
+              <button type="button" aria-label="Quitar puesto" className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white" onClick={() => onQuitar(i.idx)}>✕</button>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-3">
+          <span className="text-sm text-slate-300">{items.length} puesto{items.length === 1 ? '' : 's'}</span>
+          <span className="text-lg font-semibold">{cop(total)}</span>
+        </div>
+        <button type="button" disabled={!items.length} onClick={() => setModal(true)}
+          className="mt-3 w-full rounded-xl bg-emerald-500 py-2.5 font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400">
+          Continuar con la compra
+        </button>
+      </aside>
+
+      {modal && (
+        <div className="pointer-events-auto fixed inset-0 z-30 grid place-items-center bg-black/60 p-4">
+          <form onSubmit={enviar} className="w-full max-w-sm space-y-3 rounded-2xl border border-white/10 bg-slate-900 p-6">
+            <h3 className="text-lg font-semibold">Datos del comprador</h3>
+            <p className="text-xs text-amber-300">Modo demostración: no se realiza ningún cobro real.</p>
+            {['nombre', 'apellido', 'email'].map((k) => (
+              <input key={k} required type={k === 'email' ? 'email' : 'text'} placeholder={k[0].toUpperCase() + k.slice(1)} value={form[k]}
+                onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+                className="w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm outline-none focus:border-emerald-400" />
+            ))}
+            {error && <p className="text-sm text-red-400">{error}</p>}
+            <div className="flex gap-2 pt-1">
+              <button type="button" onClick={() => setModal(false)} className="flex-1 rounded-lg bg-white/10 py-2 text-sm hover:bg-white/20">Cancelar</button>
+              <button disabled={enviando} className="flex-1 rounded-lg bg-emerald-500 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-60">
+                {enviando ? 'Procesando…' : `Pagar ${cop(total)}`}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {compra && (
+        <div className="pointer-events-auto fixed inset-0 z-40 grid place-items-center bg-black/70 p-4">
+          <div className="w-full max-w-md space-y-3 rounded-2xl border border-emerald-400/30 bg-slate-900 p-6">
+            <h3 className="text-xl font-semibold text-emerald-300">¡Compra confirmada!</h3>
+            <p className="text-sm text-slate-300">Venta #{compra.ventaId} · {cop(compra.total)}</p>
+            <ul className="max-h-48 space-y-1 overflow-y-auto text-xs text-slate-400">
+              {compra.boletos.map((b) => <li key={b.codigo} className="font-mono">Boleto {b.codigo}</li>)}
+            </ul>
+            <button type="button" onClick={onCerrarCompra} className="w-full rounded-lg bg-emerald-500 py-2 font-semibold text-slate-950 hover:bg-emerald-400">Listo</button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

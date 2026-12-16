@@ -1,0 +1,48 @@
+const eventosService = require('../Services/eventosService');
+const reservasService = require('../Services/reservasService');
+const ventasService = require('../Services/ventasService');
+const { asyncHandler } = require('../../middleware/middleware');
+
+const eventoId = (req) => Number(req.params.eventoId);
+const aceptaGzip = (req) => /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+
+// Envía un cuerpo ya comprimido (o texto plano) sin pasar por el middleware de compresión.
+function enviarJson(res, { gzip, cuerpo }, cache = 'no-store') {
+  res.set({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': cache, Vary: 'Accept-Encoding' });
+  if (gzip) res.set('Content-Encoding', 'gzip');
+  res.send(cuerpo);
+}
+
+exports.listar = asyncHandler(async (req, res) => {
+  res.json(await eventosService.listarEventos({ ubicacionId: req.query.ubicacionId ? Number(req.query.ubicacionId) : null }));
+});
+
+exports.mapa3d = asyncHandler(async (req, res) => {
+  enviarJson(res, await eventosService.mapa3d(eventoId(req), req.query.sessionId, aceptaGzip(req)));
+});
+
+exports.disponibilidad = asyncHandler(async (req, res) => {
+  enviarJson(res, await eventosService.disponibilidad(eventoId(req), req.query.sessionId, aceptaGzip(req)));
+});
+
+exports.catalogoRecinto = asyncHandler(async (req, res) => {
+  const cat = await eventosService.catalogoDeRecinto(Number(req.params.ubicacionId));
+  if (req.headers['if-none-match'] === cat.etag) return res.status(304).end();
+  res.set('ETag', cat.etag);
+  const gzip = aceptaGzip(req);
+  enviarJson(res, { gzip, cuerpo: gzip ? cat.gz : cat.json }, 'public, max-age=3600');
+});
+
+exports.reservarTemporal = asyncHandler(async (req, res) => {
+  const { asientoIds, sessionId } = req.body;
+  res.status(201).json(await reservasService.reservar(eventoId(req), asientoIds, sessionId));
+});
+
+exports.liberarReserva = asyncHandler(async (req, res) => {
+  const { sessionId, asientoIds } = req.body;
+  res.json({ liberados: await reservasService.liberarSesion(eventoId(req), sessionId, asientoIds) });
+});
+
+exports.comprar = asyncHandler(async (req, res) => {
+  res.status(201).json(await ventasService.comprar(eventoId(req), req.body));
+});

@@ -1,0 +1,165 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { io } from 'socket.io-client';
+import { api } from '../api.js';
+import { CODIGO, E, MAX_ASIENTOS } from '../lib/estados.js';
+
+/**
+ * Datos del visor: catálogo físico (se descarga UNA vez por recinto), disponibilidad de la fecha elegida
+ * (lo único que se pide al cambiar de fecha), tiempo real por Socket.io y reservas de esta sesión.
+ */
+export function useEstadio() {
+  const [fechas, setFechas] = useState([]);
+  const [eventoId, setEventoId] = useState(null);
+  const [catalogo, setCatalogo] = useState(null);
+  const [disp, setDisp] = useState(null);
+  const [error, setError] = useState(null);
+  const [aviso, setAviso] = useState(null);
+  const [version, setVersion] = useState(0);          // sube cada vez que cambia el estado de algún asiento
+  const [mias, setMias] = useState(() => new Map());  // idx -> expiraEn (ISO)
+  const [compra, setCompra] = useState(null);         // resultado de la última compra
+
+  // Almacenes mutables (no provocan render por sí solos; el render lo dispara `version`).
+  const [estadoRef] = useState(() => ({ current: null }));   // Uint8Array alineado con el catálogo
+  const [invToIdx] = useState(() => ({ current: new Map() }));
+  const [miasRef] = useState(() => ({ current: mias }));
+  const [eventoRef] = useState(() => ({ current: null }));
+  useEffect(() => { miasRef.current = mias; }, [mias, miasRef]);
+  useEffect(() => { eventoRef.current = eventoId; }, [eventoId, eventoRef]);
+
+  const bump = useCallback(() => setVersion((v) => v + 1), []);
+  const avisar = useCallback((texto) => { setAviso(texto); setTimeout(() => setAviso((a) => (a === texto ? null : a)), 4500); }, []);
+
+  // 1) Fechas del recinto y catálogo físico (una sola descarga)
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      try {
+        const lista = await api.fechas();
+        if (!vivo) return;
+        if (!lista.length) throw new Error('No hay fechas publicadas');
+        setFechas(lista);
+        const cat = await api.catalogo(lista[0].ubicacionId);
+        if (!vivo) return;
+        setCatalogo(cat);
+        setEventoId(lista[0].id);
+      } catch (e) { if (vivo) setError(e.message); }
+    })();
+    return () => { vivo = false; };
+  }, []);
+
+  // 2) Disponibilidad de la fecha elegida: solo estados y precios, sin recargar el modelo 3D
+  const cargarDisponibilidad = useCallback(async (id, cat) => {
+    const d = await api.disponibilidad(id);
+    const n = cat.asientos.id.length;
+    const estado = new Uint8Array(n);
+    const mapa = new Map();
+    d.inventarioId.forEach((inv, i) => mapa.set(inv, i));
+    for (const [nombre, ids] of Object.entries(d.noDisponibles)) for (const inv of ids) { const i = mapa.get(inv); if (i !== undefined) estado[i] = CODIGO[nombre]; }
+    const ocultos = new Set(d.sectoresOcultos);
+    for (let i = 0; i < n; i++) if (ocultos.has(cat.asientos.sectorId[i])) estado[i] = E.OCULTO;
+    estadoRef.current = estado;
+    invToIdx.current = mapa;
+    const nuevas = new Map();
+    for (const r of d.misReservas) { const i = mapa.get(r.id); if (i !== undefined) nuevas.set(i, r.expiraEn); }
+    setMias(nuevas);
+    setDisp(d);
+    bump();
+  }, [bump, estadoRef, invToIdx]);
+
+  useEffect(() => {
+    if (!catalogo || eventoId == null) return;
+    let vivo = true;
+    cargarDisponibilidad(eventoId, catalogo).catch((e) => vivo && setError(e.message));
+    return () => { vivo = false; };
+  }, [catalogo, eventoId, cargarDisponibilidad]);
+
+  const cargando = eventoId != null && disp?.evento?.id !== eventoId;
+
+  // 3) Tiempo real
+  useEffect(() => {
+    if (eventoId == null) return undefined;
+    const socket = io({ transports: ['websocket', 'polling'] });
+    socket.on('connect', () => socket.emit('evento:unirse', eventoId));
+    socket.on('asiento:actualizado', ({ eventoId: ev, cambios }) => {
+      if (ev !== eventoRef.current || !estadoRef.current) return;
+      let hubo = false;
+      let perdidas = 0;
+      const nuevas = new Map(miasRef.current);
+      for (const c of cambios) {
+        const i = invToIdx.current.get(c.id);
+        if (i === undefined) continue;
+        const nuevo = CODIGO[c.estado] ?? E.LIBRE;
+        if (nuevas.has(i) && nuevo === E.RESERVADO) { nuevas.set(i, c.expiraEn ?? nuevas.get(i)); continue; }  // sigue siendo mía
+        if (nuevas.has(i)) { nuevas.delete(i); if (nuevo !== E.VENDIDO) perdidas++; }                          // expiró / me la quitaron
+        if (estadoRef.current[i] !== nuevo) { estadoRef.current[i] = nuevo; hubo = true; }
+      }
+      if (nuevas.size !== miasRef.current.size) setMias(nuevas);
+      if (perdidas) avisar('Tu reserva expiró y los puestos volvieron a estar disponibles.');
+      if (hubo) bump();
+    });
+    return () => { socket.emit('evento:salir', eventoId); socket.close(); };
+  }, [eventoId, bump, avisar, estadoRef, eventoRef, invToIdx, miasRef]);
+
+  // Precios por asiento (según la sección de esa fecha) y conteo por sector
+  const precio = useMemo(() => {
+    if (!catalogo || !disp) return null;
+    const porSector = new Map(disp.secciones.map((s) => [s.sectorId, s.precio]));
+    return Float32Array.from(catalogo.asientos.sectorId, (sid) => porSector.get(sid) ?? 0);
+  }, [catalogo, disp]);
+
+  const resumenSectores = useMemo(() => {
+    if (!catalogo || !estadoRef.current) return new Map();
+    const m = new Map();
+    const a = catalogo.asientos;
+    for (let i = 0; i < a.id.length; i++) {
+      const r = m.get(a.sectorId[i]) || { libres: 0, total: 0, desde: Infinity };
+      r.total++;
+      if (estadoRef.current[i] === E.LIBRE) { r.libres++; r.desde = Math.min(r.desde, precio?.[i] ?? Infinity); }
+      m.set(a.sectorId[i], r);
+    }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogo, precio, version]);
+
+  // 4) Acciones del usuario
+  const seleccionar = useCallback(async (idx) => {
+    if (miasRef.current.size >= MAX_ASIENTOS) return avisar(`Máximo ${MAX_ASIENTOS} puestos por compra`);
+    try {
+      const r = await api.reservar(eventoId, [disp.inventarioId[idx]]);
+      setMias((m) => new Map(m).set(idx, r.expiraEn));
+      estadoRef.current[idx] = E.RESERVADO;
+      bump();
+    } catch (e) {
+      avisar(e.status === 409 ? 'Ese puesto acaba de ser tomado por otra persona.' : e.message);
+      cargarDisponibilidad(eventoId, catalogo).catch(() => {});
+    }
+  }, [eventoId, disp, catalogo, bump, avisar, cargarDisponibilidad, estadoRef, miasRef]);
+
+  const liberar = useCallback(async (idx) => {
+    try {
+      await api.liberar(eventoId, [disp.inventarioId[idx]]);
+      setMias((m) => { const n = new Map(m); n.delete(idx); return n; });
+      estadoRef.current[idx] = E.LIBRE;
+      bump();
+    } catch (e) { avisar(e.message); }
+  }, [eventoId, disp, bump, avisar, estadoRef]);
+
+  const comprar = useCallback(async (cliente) => {
+    const r = await api.comprar(eventoId, cliente);
+    setCompra(r);
+    setMias(new Map());
+    await cargarDisponibilidad(eventoId, catalogo);
+    return r;
+  }, [eventoId, catalogo, cargarDisponibilidad]);
+
+  const vencida = useCallback(() => {
+    setMias(new Map());
+    cargarDisponibilidad(eventoId, catalogo).catch(() => {});
+    avisar('Tu reserva expiró y los puestos volvieron a estar disponibles.');
+  }, [eventoId, catalogo, cargarDisponibilidad, avisar]);
+
+  return {
+    fechas, eventoId, setEventoId, catalogo, disp, precio, estado: estadoRef, version, cargando, error, aviso,
+    mias, resumenSectores, seleccionar, liberar, comprar, compra, limpiarCompra: () => setCompra(null), vencida, invToIdx,
+  };
+}

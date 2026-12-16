@@ -5,7 +5,12 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js"
+    "dev": "nodemon server.js",
+    "migrate": "node backend/migrations/migrate.js",
+    "seed:3d": "node scripts/seedAtanasio3D.js",
+    "generar:asientos": "node scripts/densificarAsientos.js",
+    "test": "node --test backend/tests/",
+    "optimizar:glb": "gltf-transform meshopt public/models/atanasio_girardot.glb public/models/atanasio_girardot.glb --level medium"
   },
   "keywords": [
     "express",
@@ -15,6 +20,7 @@
   "author": "juanzuluaga_juanvalencia",
   "license": "ISC",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "bcryptjs": "^2.4.3",
     "compression": "^1.8.1",
     "cors": "^2.8.5",
@@ -25,9 +31,12 @@
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.1",
     "sequelize": "^6.37.3",
+    "socket.io": "^4.8.4",
     "tedious": "^18.2.0"
   },
   "devDependencies": {
-    "nodemon": "^3.1.0"
+    "@gltf-transform/cli": "^4.5.1",
+    "nodemon": "^3.1.0",
+    "socket.io-client": "^4.8.4"
   }
 }
