@@ -48,6 +48,8 @@ exports.comprar = asyncHandler(async (req, res) => {
   res.status(201).json(await ventasService.comprar(eventoId(req), req.body));
 });
 
+exports.listarAdmin = asyncHandler(async (_req, res) => { res.json(await eventosAdminService.listarEventosAdmin()); });
+
 exports.listarRecintos = asyncHandler(async (_req, res) => { res.json(await eventosAdminService.listarRecintos()); });
 
 exports.crearEvento = asyncHandler(async (req, res) => { res.status(201).json(await eventosAdminService.crearEvento(req.body)); });

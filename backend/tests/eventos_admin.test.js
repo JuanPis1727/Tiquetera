@@ -129,3 +129,13 @@ test('eliminar: borra el evento y su inventario; con boletos se niega', async ()
   assert.equal((await fetch(`${API}/eventos/${ev.id}/disponibilidad`)).status, 404);
   assert.equal((await fetch(`${API}/eventos/${ev.id}`, { method: 'DELETE', headers: H })).status, 404);
 });
+
+test('panel: /eventos/admin/resumen exige clave y trae ocupación por evento', async () => {
+  assert.equal((await fetch(`${API}/eventos/admin/resumen`)).status, 401);
+  const r = await fetch(`${API}/eventos/admin/resumen`, { headers: H });
+  assert.equal(r.status, 200);
+  const lista = await r.json();
+  assert.ok(lista.length >= 3);
+  const e = lista[0];
+  for (const k of ['id', 'nombre', 'estado', 'recinto', 'ciudad', 'aforo', 'vendidos', 'reservados']) assert.ok(k in e, k);
+});

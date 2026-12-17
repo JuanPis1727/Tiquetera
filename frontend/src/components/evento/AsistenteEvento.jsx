@@ -4,7 +4,6 @@ import { cop, nombreTribuna } from '../../lib/estados.js';
 import { geometriaSectores, presetTarima, sugerirOcultos } from '../../lib/escenario.js';
 import MapaPlanta from './MapaPlanta.jsx';
 
-const CLAVE_KEY = 'tiquetera.claveAdmin';
 const campo = 'w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm outline-none focus:border-emerald-400';
 const etiqueta = 'mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400';
 const PRESETS = [['SUR', 'Sur'], ['NORTE', 'Norte'], ['ORIENTAL', 'Oriental'], ['OCCIDENTAL', 'Occidental'], ['CENTRO', 'Centro']];
@@ -12,7 +11,7 @@ const PRESETS = [['SUR', 'Sur'], ['NORTE', 'Norte'], ['ORIENTAL', 'Oriental'], [
 const fechaLocalMin = () => { const d = new Date(Date.now() + 36e5); d.setMinutes(0, 0, 0); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
 
 /** Asistente para crear un evento: recinto → datos → tarima (conciertos) → precios por localidad → resumen. */
-export default function AsistenteEvento({ recintos, ubicacionId, onUbicacion, catalogo, sinModelo, onBorrador, onCerrar, onCreado }) {
+export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicacion, catalogo, sinModelo, onBorrador, onCerrar, onCreado }) {
   const [paso, setPaso] = useState(0);
   const [busqueda, setBusqueda] = useState('');
   const [datos, setDatos] = useState({ nombre: '', tipo: 'CONCIERTO', fecha: '', descripcion: '' });
@@ -21,7 +20,6 @@ export default function AsistenteEvento({ recintos, ubicacionId, onUbicacion, ca
   const [catPrevio, setCatPrevio] = useState(null);
   const [incluirAltas, setIncluirAltas] = useState(false);
   const [precios, setPrecios] = useState({});
-  const [clave, setClave] = useState(() => sessionStorage.getItem(CLAVE_KEY) || '');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState(null);
 
@@ -76,7 +74,6 @@ export default function AsistenteEvento({ recintos, ubicacionId, onUbicacion, ca
 
   const crear = async () => {
     setEnviando(true); setError(null);
-    sessionStorage.setItem(CLAVE_KEY, clave);
     try {
       const r = await api.crearEvento({
         ubicacionId, nombre: datos.nombre.trim(), descripcion: datos.descripcion.trim() || null, fechaInicio: new Date(datos.fecha).toISOString(), tipo: datos.tipo,
@@ -201,8 +198,6 @@ export default function AsistenteEvento({ recintos, ubicacionId, onUbicacion, ca
               <dt className="text-slate-400">Aforo</dt><dd>{vendible.toLocaleString('es-CO')} puestos a la venta</dd>
               <dt className="text-slate-400">Ingreso pot.</dt><dd>{cop(ingreso)}</dd>
             </dl>
-            <div><label className={etiqueta} htmlFor="ev-clave">Clave de administrador</label>
-              <input id="ev-clave" type="password" autoComplete="off" className={campo} value={clave} onChange={(e) => setClave(e.target.value)} placeholder="Solo si el servidor la exige" /></div>
             {error && <p role="alert" className="rounded-lg bg-red-500/15 p-3 text-sm text-red-300">{error}</p>}
           </>
         )}

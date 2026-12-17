@@ -9,6 +9,9 @@ const session = body('sessionId').isString().trim().isLength({ min: 8, max: 100 
 
 router.get('/', query('ubicacionId').optional().isInt({ min: 1 }), validar, c.listar);
 
+// Panel de administración: todos los eventos con su ocupación (también sirve para validar la clave)
+router.get('/admin/resumen', soloAdmin, c.listarAdmin);
+
 // Organizador: crear un evento (recinto, fecha, precios por localidad y, si es concierto, tarima y sectores ocultos)
 router.post('/', soloAdmin,
   body('ubicacionId').isInt({ min: 1 }).toInt(),

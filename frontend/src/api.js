@@ -27,6 +27,8 @@ const json = (method, body) => ({ method, headers: { 'Content-Type': 'applicatio
 export const api = {
   recintos: () => pedir('/api/recintos'),
   fechas: (ubicacionId) => pedir(`/api/eventos${ubicacionId ? `?ubicacionId=${ubicacionId}` : ''}`),
+  adminEventos: (clave) => pedir('/api/eventos/admin/resumen', { headers: { 'x-admin-token': clave } }),
+  eliminarEvento: (id, clave) => pedir(`/api/eventos/${id}`, { method: 'DELETE', headers: { 'x-admin-token': clave } }),
   crearEvento: (cuerpo, claveAdmin) => pedir('/api/eventos', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(claveAdmin ? { 'x-admin-token': claveAdmin } : {}) }, body: JSON.stringify(cuerpo) }),
   catalogo: (ubicacionId) => pedir(`/api/recintos/${ubicacionId}/catalogo`),
   disponibilidad: (eventoId) => pedir(`/api/eventos/${eventoId}/disponibilidad?sessionId=${encodeURIComponent(sessionId)}`),

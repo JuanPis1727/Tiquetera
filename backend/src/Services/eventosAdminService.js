@@ -17,6 +17,20 @@ async function listarRecintos() {
        FROM dbo.UbicacionesEvento u ORDER BY u.Tiene3D DESC, u.ciudad, u.nombre`);
 }
 
+// Panel de administración: todos los eventos (cualquier estado) con su ocupación.
+async function listarEventosAdmin() {
+  return sel(
+    `SELECT e.id, e.nombre, e.estado, e.fechaInicio, e.TipoEscenario AS tipoEscenario, u.id AS ubicacionId, u.nombre AS recinto, u.ciudad,
+            SUM(CASE WHEN i.estado IN ('disponible','reservado','vendido') THEN 1 ELSE 0 END) AS aforo,
+            SUM(CASE WHEN i.estado = 'vendido' THEN 1 ELSE 0 END) AS vendidos,
+            SUM(CASE WHEN i.estado = 'reservado' THEN 1 ELSE 0 END) AS reservados
+       FROM dbo.Eventos e
+       JOIN dbo.UbicacionesEvento u ON u.id = e.ubicacionId
+       LEFT JOIN dbo.InventarioAsientos i ON i.eventoId = e.id
+      GROUP BY e.id, e.nombre, e.estado, e.fechaInicio, e.TipoEscenario, u.id, u.nombre, u.ciudad
+      ORDER BY e.fechaInicio DESC, e.id DESC`);
+}
+
 function validarTarima(t) {
   const n = (v, min, max, campo) => {
     const x = Number(v);
@@ -108,4 +122,4 @@ async function eliminarEvento(eventoId) {
   await borrarEvento(eventoId);
 }
 
-module.exports = { listarRecintos, crearEvento, eliminarEvento };
+module.exports = { listarEventosAdmin, listarRecintos, crearEvento, eliminarEvento };
