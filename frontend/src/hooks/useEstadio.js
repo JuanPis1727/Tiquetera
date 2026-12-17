@@ -8,6 +8,8 @@ import { CODIGO, E, MAX_ASIENTOS } from '../lib/estados.js';
  * (lo único que se pide al cambiar de fecha), tiempo real por Socket.io y reservas de esta sesión.
  */
 export function useEstadio() {
+  const [recintos, setRecintos] = useState([]);
+  const [ubicacionId, setUbicacionId] = useState(null);
   const [fechas, setFechas] = useState([]);
   const [eventoId, setEventoId] = useState(null);
   const [catalogo, setCatalogo] = useState(null);
@@ -29,23 +31,48 @@ export function useEstadio() {
   const bump = useCallback(() => setVersion((v) => v + 1), []);
   const avisar = useCallback((texto) => { setAviso(texto); setTimeout(() => setAviso((a) => (a === texto ? null : a)), 4500); }, []);
 
-  // 1) Fechas del recinto y catálogo físico (una sola descarga)
+  // 1a) Lista de recintos; arranca en el primero que tenga modelo 3D
   useEffect(() => {
     let vivo = true;
+    api.recintos().then((lista) => {
+      if (!vivo) return;
+      setRecintos(lista);
+      const inicial = lista.find((r) => r.tiene3D) || lista[0];
+      if (!inicial) throw new Error('No hay recintos registrados');
+      setUbicacionId(inicial.id);
+    }).catch((e) => vivo && setError(e.message));
+    return () => { vivo = false; };
+  }, []);
+
+  // 1b) Al elegir recinto: sus fechas y su catálogo físico (una descarga por recinto; el .glb lo trae el visor)
+  const sinModelo = ubicacionId != null && recintos.length > 0 && !recintos.find((r) => r.id === ubicacionId)?.tiene3D;
+  useEffect(() => {
+    if (ubicacionId == null) return undefined;
+    let vivo = true;
+    setCatalogo(null); setDisp(null); setEventoId(null); setFechas([]); setMias(new Map());
+    estadoRef.current = null;
     (async () => {
       try {
-        const lista = await api.fechas();
+        const lista = await api.fechas(ubicacionId);
         if (!vivo) return;
-        if (!lista.length) throw new Error('No hay fechas publicadas');
         setFechas(lista);
-        const cat = await api.catalogo(lista[0].ubicacionId);
+        if (sinModelo) return;
+        const cat = await api.catalogo(ubicacionId);
         if (!vivo) return;
         setCatalogo(cat);
-        setEventoId(lista[0].id);
+        setEventoId(lista[0]?.id ?? null);
       } catch (e) { if (vivo) setError(e.message); }
     })();
     return () => { vivo = false; };
-  }, []);
+  }, [ubicacionId, sinModelo, estadoRef]);
+
+  // Tras crear un evento: recarga las fechas del recinto y se posiciona en la nueva
+  const recargarFechas = useCallback(async (seleccionar) => {
+    const lista = await api.fechas(ubicacionId);
+    setFechas(lista);
+    if (seleccionar != null) setEventoId(seleccionar);
+    const rs = await api.recintos(); setRecintos(rs);
+  }, [ubicacionId]);
 
   // 2) Disponibilidad de la fecha elegida: solo estados y precios, sin recargar el modelo 3D
   const cargarDisponibilidad = useCallback(async (id, cat) => {
@@ -159,7 +186,7 @@ export function useEstadio() {
   }, [eventoId, catalogo, cargarDisponibilidad, avisar]);
 
   return {
-    fechas, eventoId, setEventoId, catalogo, disp, precio, estado: estadoRef, version, cargando, error, aviso,
+    recintos, ubicacionId, setUbicacionId, sinModelo, recargarFechas, fechas, eventoId, setEventoId, catalogo, disp, precio, estado: estadoRef, version, cargando, error, aviso,
     mias, resumenSectores, seleccionar, liberar, comprar, compra, limpiarCompra: () => setCompra(null), vencida, invToIdx,
   };
 }

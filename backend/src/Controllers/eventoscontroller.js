@@ -1,6 +1,7 @@
 const eventosService = require('../Services/eventosService');
 const reservasService = require('../Services/reservasService');
 const ventasService = require('../Services/ventasService');
+const eventosAdminService = require('../Services/eventosAdminService');
 const { asyncHandler } = require('../../middleware/middleware');
 
 const eventoId = (req) => Number(req.params.eventoId);
@@ -46,3 +47,9 @@ exports.liberarReserva = asyncHandler(async (req, res) => {
 exports.comprar = asyncHandler(async (req, res) => {
   res.status(201).json(await ventasService.comprar(eventoId(req), req.body));
 });
+
+exports.listarRecintos = asyncHandler(async (_req, res) => { res.json(await eventosAdminService.listarRecintos()); });
+
+exports.crearEvento = asyncHandler(async (req, res) => { res.status(201).json(await eventosAdminService.crearEvento(req.body)); });
+
+exports.eliminarEvento = asyncHandler(async (req, res) => { await eventosAdminService.eliminarEvento(eventoId(req)); res.status(204).end(); });

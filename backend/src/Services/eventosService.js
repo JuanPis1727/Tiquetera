@@ -17,10 +17,10 @@ const gz = (s, level = 9) => zlib.gzipSync(s, { level });
 async function catalogoDeRecinto(ubicacionId) {
   const hit = cacheCatalogo.get(ubicacionId);
   if (hit) return hit;
-  const [u] = await sel('SELECT id, nombre, ModeloGlbUrl FROM dbo.UbicacionesEvento WHERE id = :id', { id: ubicacionId });
+  const [u] = await sel('SELECT id, nombre, ModeloGlbUrl, Tiene3D, CanchaLargo, CanchaAncho, EscalaCancha FROM dbo.UbicacionesEvento WHERE id = :id', { id: ubicacionId });
   if (!u) throw new ErrorHttp(404, 'Recinto no encontrado');
   const sectores = await sel(
-    `SELECT id, NombreMesh, Tribuna, NumeroSector, ColorHex, TieneEspaldar, Capacidad FROM dbo.SectoresRecinto WHERE ubicacionId = :id ORDER BY id`, { id: ubicacionId });
+    `SELECT id, NombreMesh, Tribuna, NumeroSector, ColorHex, TieneEspaldar, Capacidad, PrecioBase FROM dbo.SectoresRecinto WHERE ubicacionId = :id ORDER BY id`, { id: ubicacionId });
   const filas = await sel(
     `SELECT id, sectorId, Fila, Numero, PosX, PosY, PosZ, TieneEspaldar FROM dbo.CatalogoAsientosRecinto WHERE ubicacionId = :id ORDER BY id`, { id: ubicacionId });
   const esc = await sel('SELECT * FROM dbo.EscenarioRecinto WHERE ubicacionId = :id', { id: ubicacionId });
@@ -41,9 +41,9 @@ async function catalogoDeRecinto(ubicacionId) {
     asientos.x.push(f.PosX); asientos.y.push(f.PosY); asientos.z.push(f.PosZ); asientos.espaldar.push(f.TieneEspaldar ? 1 : 0);
   }
   const datos = {
-    recinto: { id: u.id, nombre: u.nombre, modeloGlbUrl: u.ModeloGlbUrl },
+    recinto: { id: u.id, nombre: u.nombre, modeloGlbUrl: u.ModeloGlbUrl, tiene3D: !!u.Tiene3D, escalaCancha: u.EscalaCancha, cancha: u.CanchaLargo ? { largo: u.CanchaLargo, ancho: u.CanchaAncho } : null },
     escenarios,
-    sectores: sectores.map((s) => ({ id: s.id, nombreMesh: s.NombreMesh, tribuna: s.Tribuna, numeroSector: s.NumeroSector, colorHex: s.ColorHex, tieneEspaldar: !!s.TieneEspaldar, capacidad: s.Capacidad })),
+    sectores: sectores.map((s) => ({ id: s.id, nombreMesh: s.NombreMesh, tribuna: s.Tribuna, numeroSector: s.NumeroSector, colorHex: s.ColorHex, tieneEspaldar: !!s.TieneEspaldar, capacidad: s.Capacidad, precioBase: Number(s.PrecioBase) })),
     asientos,
   };
   const json = JSON.stringify(datos);
@@ -71,7 +71,11 @@ async function estaticoEvento(eventoId) {
   const porCatalogo = new Map(inv.map((r) => [r.catalogoAsientoId, r]));
   const inventarioId = cat.datos.asientos.id.map((cid) => porCatalogo.get(cid)?.id ?? 0); // alineado con el catálogo
   const seccionId = cat.datos.asientos.id.map((cid) => porCatalogo.get(cid)?.seccionId ?? 0);
-  const escenario = cat.datos.escenarios[ev.TipoEscenario] || null;
+  let escenario = cat.datos.escenarios[ev.TipoEscenario] || null;
+  if (ev.TipoEscenario === 'PERSONALIZADO') { // la tarima la definió el organizador para este evento
+    const [t] = await sel('SELECT TarimaX, TarimaY, TarimaZ, TarimaAncho, TarimaFondo, TarimaAlto, TarimaGiro FROM dbo.EventoEscenario WHERE eventoId = :id', { id: eventoId });
+    escenario = t ? { tarima: { x: t.TarimaX, y: t.TarimaY, z: t.TarimaZ, ancho: t.TarimaAncho, fondo: t.TarimaFondo, alto: t.TarimaAlto, giro: t.TarimaGiro } } : null;
+  }
   const datos = {
     evento: { id: ev.id, nombre: ev.nombre, estado: ev.estado, fechaInicio: ev.fechaInicio, ubicacionId: ev.ubicacionId, tipoEscenario: ev.TipoEscenario },
     target: [ev.TargetX, ev.TargetY, ev.TargetZ],

@@ -7,16 +7,15 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { ALTURA_CENTRO_SILLA, ALTURA_OJOS_SENTADO, COLOR, E } from '../../lib/estados.js';
 
 const VISTA_GENERAL = { pos: [170, 130, 190], mira: [0, 0, 0] };
-// La cancha del modelo se ve grande respecto a las tribunas: se reduce desde el centro (solo en planta).
-const ESCALA_CANCHA = 0.8;
+// La cancha de algunos modelos se ve grande respecto a las tribunas: cada recinto trae su escala (EscalaCancha).
 const esCancha = (n) => /^(Cancha_Franja_|Lineas_Cancha|Arco_|Red_Arco_)/.test(n);
-function ajustarCancha(scene) {
-  if (scene.userData.canchaAjustada) return; // la escena está en caché: se ajusta una sola vez
+function ajustarCancha(scene, escala = 1) {
+  if (scene.userData.canchaAjustada || escala === 1) return; // la escena está en caché: se ajusta una sola vez
   scene.userData.canchaAjustada = true;
   scene.traverse((o) => {
     if (!esCancha(o.name)) return;
-    o.position.x *= ESCALA_CANCHA; o.position.z *= ESCALA_CANCHA;
-    if (/^(Cancha_Franja_|Lineas_Cancha)/.test(o.name)) o.scale.multiplyScalar(ESCALA_CANCHA); // los arcos conservan su tamaño real
+    o.position.x *= escala; o.position.z *= escala;
+    if (/^(Cancha_Franja_|Lineas_Cancha)/.test(o.name)) o.scale.multiplyScalar(escala); // los arcos conservan su tamaño real
   });
 }
 const LIBRE_RADIO_CLICK = 5; // px: más que esto se considera arrastre, no clic
@@ -27,7 +26,7 @@ const color = new THREE.Color();
 /** Escena 3D: estadio (.glb), sillas instanciadas, sectores interactivos, tarima y cámara. */
 const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias, modoColor, filtro, destacados, nivel, onNivel, onSector, onHoverSector, onSeat }) => {
   const { scene } = useLoader(GLTFLoader, glbUrl, (loader) => loader.setMeshoptDecoder(MeshoptDecoder));
-  ajustarCancha(scene);
+  ajustarCancha(scene, catalogo.recinto.escalaCancha);
   const { gl, camera, raycaster } = useThree();
   const controlsRef = useRef(null);
   const conRef = useRef(null);
@@ -253,7 +252,7 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
       {maestras.con && <instancedMesh key={`con-${n}-${maestras.con.uuid}`} ref={conRef} args={[maestras.con.geometry, material, grupos.con.length]} frustumCulled={false} />}
       {maestras.sin && <instancedMesh key={`sin-${n}-${maestras.sin.uuid}`} ref={sinRef} args={[maestras.sin.geometry, material, grupos.sin.length]} frustumCulled={false} />}
       {t && (
-        <mesh position={[t.x, t.y + t.alto / 2, t.z]}>
+        <mesh position={[t.x, t.y + t.alto / 2, t.z]} rotation={[0, t.giro || 0, 0]}>
           <boxGeometry args={[t.ancho, t.alto, t.fondo]} />
           <meshStandardMaterial color="#7c3aed" emissive="#4c1d95" emissiveIntensity={0.6} />
         </mesh>

@@ -1,16 +1,21 @@
 import { nombreTribuna } from '../../lib/estados.js';
 
-const ETIQUETA = { FUTBOL_360: 'Fútbol', CONCIERTO_SUR: 'Concierto · tarima Sur', CONCIERTO_NORTE: 'Concierto · tarima Norte', CONCIERTO_CENTRO: 'Concierto · tarima central' };
+const ETIQUETA = { PERSONALIZADO: 'Concierto', FUTBOL_360: 'Fútbol', CONCIERTO_SUR: 'Concierto · tarima Sur', CONCIERTO_NORTE: 'Concierto · tarima Norte', CONCIERTO_CENTRO: 'Concierto · tarima central' };
 const PRECIOS_MAX = [null, 60000, 100000, 150000, 250000];
 
-export default function BarraSuperior({ fechas, eventoId, onFecha, nivel, onGeneral, onSector, tribunas, filtro, onFiltro, cargando }) {
+export default function BarraSuperior({ recintos, ubicacionId, onUbicacion, onEvento, creando, fechas, eventoId, onFecha, nivel, onGeneral, onSector, tribunas, filtro, onFiltro, cargando }) {
   const fmtFecha = (f) => `${f.nombre} · ${new Date(f.fechaInicio).toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })} · ${ETIQUETA[f.tipoEscenario] || f.tipoEscenario}`;
   const campo = 'rounded-lg border border-white/10 bg-slate-800/90 px-2.5 py-1.5 text-sm outline-none focus:border-emerald-400';
   return (
     <header className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/85 p-2.5 shadow-xl backdrop-blur">
+      <select aria-label="Recinto" value={ubicacionId ?? ''} onChange={(e) => onUbicacion(Number(e.target.value))} className={`${campo} max-w-[16rem] font-medium`}>
+        {recintos.map((r) => <option key={r.id} value={r.id}>{r.nombre} · {r.ciudad}{r.tiene3D ? '' : ' (3D pendiente)'}</option>)}
+      </select>
       <select aria-label="Fecha o función" value={eventoId ?? ''} onChange={(e) => onFecha(Number(e.target.value))} className={`${campo} max-w-[22rem] font-medium`}>
+        {!fechas.length && <option value="">Sin eventos publicados</option>}
         {fechas.map((f) => <option key={f.id} value={f.id}>{fmtFecha(f)}</option>)}
       </select>
+      <button type="button" onClick={onEvento} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${creando ? 'bg-white/10 text-white hover:bg-white/20' : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'}`}>{creando ? 'Cerrar evento' : '+ Evento'}</button>
       {cargando && <span className="text-xs text-slate-400">Cargando fecha…</span>}
       <span className="mx-1 h-6 w-px bg-white/10" />
       <button type="button" onClick={onGeneral} disabled={nivel === 'general'} className={`${campo} hover:bg-slate-700 disabled:opacity-40`}>Vista general</button>

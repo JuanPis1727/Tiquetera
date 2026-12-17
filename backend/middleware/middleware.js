@@ -32,4 +32,19 @@ const manejarErrores = (err, _req, res, _next) => {
   });
 };
 
-module.exports = { ErrorHttp, asyncHandler, validar, noEncontrado, manejarErrores };
+// Acceso de organizador (crear/eliminar eventos). Con ADMIN_TOKEN definido exige la cabecera x-admin-token;
+// sin él solo se permite fuera de producción (desarrollo). Aún no hay inicio de sesión de usuarios.
+const crypto = require('crypto');
+function soloAdmin(req, _res, next) {
+  const esperado = process.env.ADMIN_TOKEN;
+  if (!esperado) {
+    if (process.env.NODE_ENV === 'production') return next(new ErrorHttp(403, 'Administración deshabilitada: falta ADMIN_TOKEN en el servidor'));
+    return next();
+  }
+  const dado = Buffer.from(String(req.headers['x-admin-token'] || ''));
+  const ok = Buffer.from(esperado);
+  if (dado.length !== ok.length || !crypto.timingSafeEqual(dado, ok)) return next(new ErrorHttp(401, 'Clave de administrador inválida'));
+  next();
+}
+
+module.exports = { ErrorHttp, asyncHandler, validar, noEncontrado, manejarErrores, soloAdmin };

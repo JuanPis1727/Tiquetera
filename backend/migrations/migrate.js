@@ -14,7 +14,8 @@ const sequelize = require('../config/db.config');
     if (ya.has(f)) { console.log(`= ${f} (ya aplicada)`); continue; }
     const sql = fs.readFileSync(path.join(__dirname, f), 'utf8');
     await sequelize.transaction(async (t) => {
-      await sequelize.query(sql, { transaction: t });
+      // Lotes separados por una línea con solo GO (como en sqlcmd); sin GO, el archivo es un único lote.
+      for (const lote of sql.split(/^\s*GO\s*$/im).map((x) => x.trim()).filter(Boolean)) await sequelize.query(lote, { transaction: t });
       await sequelize.query('INSERT INTO MigracionesAplicadas (nombre) VALUES (:f)', { replacements: { f }, transaction: t });
     });
     console.log(`+ ${f} aplicada`);

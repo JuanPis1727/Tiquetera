@@ -1,13 +1,29 @@
 const { Router } = require('express');
 const { body, param, query } = require('express-validator');
 const c = require('../Controllers/eventoscontroller');
-const { validar } = require('../../middleware/middleware');
+const { validar, soloAdmin } = require('../../middleware/middleware');
 
 const router = Router();
 const idEvento = param('eventoId').isInt({ min: 1 }).toInt().withMessage('eventoId inválido');
 const session = body('sessionId').isString().trim().isLength({ min: 8, max: 100 }).withMessage('sessionId requerido (8–100 caracteres)');
 
 router.get('/', query('ubicacionId').optional().isInt({ min: 1 }), validar, c.listar);
+
+// Organizador: crear un evento (recinto, fecha, precios por localidad y, si es concierto, tarima y sectores ocultos)
+router.post('/', soloAdmin,
+  body('ubicacionId').isInt({ min: 1 }).toInt(),
+  body('nombre').isString().trim().isLength({ min: 3, max: 200 }),
+  body('descripcion').optional({ nullable: true }).isString().isLength({ max: 1000 }),
+  body('fechaInicio').isISO8601(),
+  body('tipo').isIn(['FUTBOL', 'CONCIERTO']),
+  body('tarima').optional({ nullable: true }).isObject(),
+  body('sectoresOcultos').optional().isArray({ max: 200 }), body('sectoresOcultos.*').isInt({ min: 1 }).toInt(),
+  body('precios').isArray({ min: 1, max: 50 }),
+  body('precios.*.tribuna').isString().trim().isLength({ min: 1, max: 80 }),
+  body('precios.*.precio').isFloat({ min: 1 }).toFloat(),
+  validar, c.crearEvento);
+
+router.delete('/:eventoId', soloAdmin, idEvento, validar, c.eliminarEvento);
 
 router.get('/:eventoId/disponibilidad', idEvento, query('sessionId').optional().isString().isLength({ max: 100 }), validar, c.disponibilidad);
 

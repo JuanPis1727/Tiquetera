@@ -25,7 +25,9 @@ async function pedir(url, opciones) {
 const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 export const api = {
-  fechas: () => pedir('/api/eventos'),
+  recintos: () => pedir('/api/recintos'),
+  fechas: (ubicacionId) => pedir(`/api/eventos${ubicacionId ? `?ubicacionId=${ubicacionId}` : ''}`),
+  crearEvento: (cuerpo, claveAdmin) => pedir('/api/eventos', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(claveAdmin ? { 'x-admin-token': claveAdmin } : {}) }, body: JSON.stringify(cuerpo) }),
   catalogo: (ubicacionId) => pedir(`/api/recintos/${ubicacionId}/catalogo`),
   disponibilidad: (eventoId) => pedir(`/api/eventos/${eventoId}/disponibilidad?sessionId=${encodeURIComponent(sessionId)}`),
   reservar: (eventoId, asientoIds) => pedir(`/api/eventos/${eventoId}/reservar-temporal`, json('POST', { asientoIds, sessionId })),
