@@ -30,7 +30,7 @@ exports.catalogoRecinto = asyncHandler(async (req, res) => {
   if (req.headers['if-none-match'] === cat.etag) return res.status(304).end();
   res.set('ETag', cat.etag);
   const gzip = aceptaGzip(req);
-  enviarJson(res, { gzip, cuerpo: gzip ? cat.gz : cat.json }, 'public, max-age=3600');
+  enviarJson(res, { gzip, cuerpo: gzip ? cat.gz : cat.json }, 'public, no-cache');
 });
 
 exports.reservarTemporal = asyncHandler(async (req, res) => {

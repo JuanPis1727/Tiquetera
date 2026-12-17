@@ -68,7 +68,7 @@ const one = async (sql, rep, t) => (await q(sql, rep, t))[0][0];
 
     // 3) Catálogo físico (una sola vez por recinto)
     const { n: enCatalogo } = await one('SELECT COUNT(*) n FROM dbo.CatalogoAsientosRecinto WHERE ubicacionId = :u', { u: ubicacionId }, t);
-    if (enCatalogo === asientos.length) {
+    if (enCatalogo === asientos.length && !process.argv.includes('--forzar')) {
       console.log(`Catálogo ya sembrado (${enCatalogo} asientos).`);
     } else {
       await q('DELETE FROM dbo.InventarioAsientos WHERE eventoId IN (SELECT id FROM dbo.Eventos WHERE ubicacionId = :u)', { u: ubicacionId }, t);

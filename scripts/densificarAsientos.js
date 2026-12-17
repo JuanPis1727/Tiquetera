@@ -15,7 +15,25 @@ const TARGET = Object.values(OBJETIVOS).reduce((a, b) => a + b, 0); // 44.826
 const ESPACIADO_IDEAL = 0.45;
 const grupoDe = (tribuna) => (tribuna === 'Occidental_Platea_VIP' ? 'Occidental_Alta' : tribuna);
 const MAX_FILAS = 26;
+const UMBRAL_HUECO = 1.9; // un salto > 1,9 sillas normales entre vecinas se considera un acceso, no una silla faltante
 const base = require('./data/atanasio_asientos_base.json');
+
+// Accesos del estadio (Vomitorio_Brocal_*): huella en planta exportada del .blend (scripts/blender/extraer_accesos.py).
+// Ninguna silla puede quedar dentro de ellos (ni a menos de MARGEN_ACCESO de su borde).
+const MARGEN_ACCESO = 0.3;
+const ACCESOS = require('./data/accesos_estadio.json').filter((a) => a.nombre.startsWith('Vomitorio_Brocal_')).map((a) => {
+  const xs = a.poligono.map((q) => q[0]), ys = a.poligono.map((q) => q[1]);
+  return { ...a, minX: Math.min(...xs) - MARGEN_ACCESO, maxX: Math.max(...xs) + MARGEN_ACCESO, minY: Math.min(...ys) - MARGEN_ACCESO, maxY: Math.max(...ys) + MARGEN_ACCESO };
+});
+const enPoligono = (px, py, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) c = !c; } return c; };
+const sobreAcceso = (p) => { // p en coordenadas three (x, y=altura, z); en Blender el plano es (x, -z)
+  const bx = p.x, by = -p.z;
+  for (const a of ACCESOS) {
+    if (bx < a.minX || bx > a.maxX || by < a.minY || by > a.maxY || p.y < a.zmin - 1.5 || p.y > a.zmax + 0.5) continue;
+    for (const [dx, dy] of [[0, 0], [MARGEN_ACCESO, 0], [-MARGEN_ACCESO, 0], [0, MARGEN_ACCESO], [0, -MARGEN_ACCESO]]) if (enPoligono(bx + dx, by + dy, a.poligono)) return true;
+  }
+  return false;
+};
 
 const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -27,6 +45,13 @@ function curva(fila, s0) {
   for (let i = 1; i < pts.length; i++) acum.push(acum[i - 1] + dist(pts[i - 1], pts[i]));
   const L = acum[acum.length - 1];
   const ext = L + s0; // cada silla ocupa s0 centrado en su punto
+  // Huecos = tramos entre dos sillas consecutivas mucho mas separadas que lo normal (accesos, pasillos, escaleras).
+  // Ahi no se coloca ninguna silla. Se guardan normalizados en u = (arco + s0/2) / ext.
+  const huecos = [];
+  for (let i = 1; i < pts.length; i++) {
+    const d = acum[i] - acum[i - 1];
+    if (d > UMBRAL_HUECO * s0) huecos.push([(acum[i - 1] + s0 * 0.5 + s0 / 2) / ext, (acum[i] - s0 * 0.5 + s0 / 2) / ext]);
+  }
   const at = (a) => {
     // a en [-s0/2, L + s0/2]
     let i = 1;
@@ -36,13 +61,15 @@ function curva(fila, s0) {
     const t = (a - acum[i - 1]) / seg;
     return { x: lerp(pts[i - 1].x, pts[i].x, t), y: lerp(pts[i - 1].y, pts[i].y, t), z: lerp(pts[i - 1].z, pts[i].z, t) };
   };
-  return { ext, s0, at };
+  return { ext, s0, at, huecos };
 }
 
 function s0De(filas) {
-  let l = 0, n = 0;
-  for (const f of filas) for (let i = 1; i < f.length; i++) { l += dist(f[i - 1], f[i]); n++; }
-  return n ? l / n : 0.55;
+  const d = [];
+  for (const f of filas) for (let i = 1; i < f.length; i++) d.push(dist(f[i - 1], f[i]));
+  if (!d.length) return 0.55;
+  d.sort((a, b) => a - b);
+  return d[Math.floor(d.length / 2)]; // mediana: no la inflan los accesos
 }
 
 // 1) sectores -> filas ordenadas -> curvas densificadas
@@ -59,6 +86,22 @@ for (const [sector, { meta, filas }] of sectores) {
   const s0 = s0De(orden);
   orden0.push({ sector, meta, curvas: orden.map((f) => curva(f, s0)) });
 }
+function unirHuecos(a, b) {
+  const l = [...a, ...b].sort((x, y) => x[0] - y[0]);
+  const out = [];
+  for (const h of l) { const u = out[out.length - 1]; if (u && h[0] <= u[1]) u[1] = Math.max(u[1], h[1]); else out.push([h[0], h[1]]); }
+  return out;
+}
+// t en [0,1] sobre la parte libre de la fila -> u real saltando los huecos
+function libreAU(t, huecos, neto) {
+  let resto = t * neto, u = 0;
+  for (const [h0, h1] of huecos) {
+    const libre = h0 - u;
+    if (resto <= libre) return u + resto;
+    resto -= libre; u = h1;
+  }
+  return u + resto;
+}
 function construirFilas(grupo, factor) {
   const res = [];
   for (const { sector, meta, curvas } of orden0) {
@@ -69,12 +112,21 @@ function construirFilas(grupo, factor) {
       const rho = objetivo === 1 ? 0 : (r * (R - 1)) / (objetivo - 1);
       const i = Math.min(Math.floor(rho), Math.max(R - 2, 0)), w = R === 1 ? 0 : rho - i;
       const A = curvas[i], B = curvas[Math.min(i + 1, R - 1)];
-      const ext = lerp(A.ext, B.ext, w);
+      const at0 = (u) => { const a = A.at(-A.s0 / 2 + u * A.ext), b = B.at(-B.s0 / 2 + u * B.ext); return { x: lerp(a.x, b.x, w), y: lerp(a.y, b.y, w), z: lerp(a.z, b.z, w) }; };
+      const bloqueos = [];
+      const PASOS = Math.ceil(lerp(A.ext, B.ext, w) / 0.1);
+      for (let k = 0, ini = null; k <= PASOS; k++) {
+        const u = k / PASOS, ocupado = k < PASOS && sobreAcceso(at0(u));
+        if (ocupado && ini === null) ini = u; else if (!ocupado && ini !== null) { bloqueos.push([ini, u]); ini = null; }
+      }
+      const huecos = unirHuecos(unirHuecos(A.huecos, B.huecos), bloqueos).map(([h0, h1]) => [Math.max(0, h0), Math.min(1, h1)]);
+      const neto = Math.max(0.05, 1 - huecos.reduce((t, h) => t + (h[1] - h[0]), 0));
+      const ext = lerp(A.ext, B.ext, w) * neto; // longitud util (sin accesos)
       const at = (u) => {
         const a = A.at(-A.s0 / 2 + u * A.ext), b = B.at(-B.s0 / 2 + u * B.ext);
         return { x: lerp(a.x, b.x, w), y: lerp(a.y, b.y, w), z: lerp(a.z, b.z, w) };
       };
-      res.push({ sector, meta, fila: r + 1, ext, at });
+      res.push({ sector, meta, fila: r + 1, ext, at, huecos, neto });
     }
   }
   return res;
@@ -106,7 +158,7 @@ const out = [];
 for (const c of cuotas) {
   const f = filasNuevas[c.i];
   for (let j = 0; j < c.n; j++) {
-    const p = f.at((j + 0.5) / c.n);
+    const p = f.at(libreAU((j + 0.5) / c.n, f.huecos, f.neto));
     const m = f.meta;
     out.push({
       tribuna: m.tribuna, sector: m.sector, numero_sector: m.numero_sector,

@@ -16,7 +16,6 @@ export default function App() {
   const [sectorActual, setSectorActual] = useState(null);
   const [puesto, setPuesto] = useState(null);          // idx del puesto que se está mirando en POV
   const [hover, setHover] = useState(null);            // { sectorId, x, y }
-  const [modoColor, setModoColor] = useState('estado');
   const [filtro, setFiltro] = useState({ tribuna: null, precioMax: null });
   const [destacados, setDestacados] = useState(VACIO); // puestos recomendados por el asistente
 
@@ -58,7 +57,7 @@ export default function App() {
           ref={visor}
           glbUrl={d.catalogo.recinto.modeloGlbUrl}
           catalogo={d.catalogo} disp={d.disp} estado={d.estado} version={d.version} precio={d.precio}
-          mias={d.mias} modoColor={modoColor} filtro={filtro} destacados={destacados} nivel={nivel}
+          mias={d.mias} modoColor="real" filtro={filtro} destacados={destacados} nivel={nivel}
           onNivel={cambiarNivel} onSector={alSector} onHoverSector={setHover} onSeat={alPuesto}
         />
       </div>
@@ -68,7 +67,7 @@ export default function App() {
           <BarraSuperior fechas={d.fechas} eventoId={d.eventoId} onFecha={d.setEventoId} nivel={nivel}
             onGeneral={() => { setDestacados(VACIO); visor.current?.general(); }}
             onSector={() => sectorActual != null && visor.current?.sector(sectorActual)}
-            modoColor={modoColor} onModoColor={setModoColor} tribunas={tribunas} filtro={filtro} onFiltro={setFiltro} cargando={d.cargando} />
+            tribunas={tribunas} filtro={filtro} onFiltro={setFiltro} cargando={d.cargando} />
           <ResumenCompra catalogo={d.catalogo} precio={d.precio} mias={d.mias} onQuitar={d.liberar} onVolar={alPuesto}
             onVence={d.vencida} onComprar={d.comprar} compra={d.compra} onCerrarCompra={d.limpiarCompra} />
         </div>

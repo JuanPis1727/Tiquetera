@@ -29,6 +29,7 @@ const dialectOptions = {
     cryptoCredentialsDetails: { minVersion: 'TLSv1.2', maxVersion: 'TLSv1.2' },
     // Un login que se cuelga se corta pronto y se reintenta (ver más abajo) en vez de esperar 15 s.
     connectTimeout: Number(process.env.DB_CONNECT_TIMEOUT_MS || 4000),
+    requestTimeout: Number(process.env.DB_REQUEST_TIMEOUT_MS || 15000),
   },
 };
 

@@ -7,7 +7,7 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "migrate": "node backend/migrations/migrate.js",
-    "seed:3d": "node scripts/seedAtanasio3D.js",
+    "seed:3d": "node scripts/seedAtanasio3D.js", "seed:3d:forzar": "node scripts/seedAtanasio3D.js --forzar",
     "generar:asientos": "node scripts/densificarAsientos.js",
     "test": "node --test backend/tests/",
     "optimizar:glb": "gltf-transform meshopt public/models/atanasio_girardot.glb public/models/atanasio_girardot.glb --level medium"
