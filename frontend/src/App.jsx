@@ -26,8 +26,14 @@ export default function App() {
     if (n !== 'pov') setPuesto(null);
   }, []);
 
-  const alSector = useCallback((sectorId) => visor.current?.sector(sectorId), []);
-  const { seleccionar, liberar, extras } = d;
+  const { seleccionar, liberar, extras, avisar, resumenSectores } = d;
+  const catalogoAs = d.catalogo?.asientos, nCatSec = catalogoAs ? catalogoAs.id.length : 0;
+  const alSector = useCallback((sectorId) => {
+    const r = resumenSectores.get(sectorId);
+    if (r && r.vendibles === 0) { avisar('Este sector no está a la venta en este evento: queda detrás de la tarima.'); return; }
+    if (r && r.vendibles > 0 && r.libres === 0 && ![...mias.keys()].some((i) => i < nCatSec && catalogoAs.sectorId[i] === sectorId)) { avisar('Este sector está agotado: no quedan puestos disponibles.'); return; }
+    visor.current?.sector(sectorId);
+  }, [resumenSectores, avisar, mias, catalogoAs, nCatSec]);
   const alPuesto = useCallback((idx) => {
     if (idx >= extras.current.n) { // silla de una zona numerada: un toque la selecciona o la quita
       if (mias.has(idx)) liberar(idx); else if (estado.current?.[idx] === E.LIBRE) seleccionar(idx);
@@ -39,9 +45,12 @@ export default function App() {
   }, [estado, mias, extras, seleccionar, liberar]);
   const alArea = useCallback((ai) => {
     const ar = d.disp?.areas?.[ai]; if (!ar) return;
+    const ini = extras.current.n + d.disp.areas.slice(0, ai).reduce((t, x) => t + x.capacidad, 0);
+    let hay = false; for (let u = 0; u < ar.capacidad && !hay; u++) hay = estado.current?.[ini + u] === E.LIBRE || mias.has(ini + u);
+    if (!hay) { avisar(`${ar.nombre} está agotado: no quedan puestos disponibles.`); return; }
     setAreaSel(ai); setPuesto(null);
     visor.current?.areaPOV(ai); // la cámara se pone en la zona o el palco, mirando a la tarima
-  }, [d.disp]);
+  }, [d.disp, extras, estado, mias, avisar]);
 
   const tribunas = useMemo(() => (d.catalogo ? [...new Set(d.catalogo.sectores.map((s) => s.tribuna))] : []), [d.catalogo]);
   const sectorPorId = useMemo(() => new Map((d.catalogo?.sectores ?? []).map((s) => [s.id, s])), [d.catalogo]);
@@ -101,7 +110,7 @@ export default function App() {
             fechas={d.fechas} eventoId={d.eventoId} onFecha={(id) => { setAreaSel(null); d.setEventoId(id); }} nivel={nivel}
             onGeneral={() => { setDestacados(VACIO); visor.current?.general(); }}
             onSector={() => (sectorActual != null ? visor.current?.sector(sectorActual) : visor.current?.general())}
-            tribunas={tribunas} filtro={filtro} onFiltro={setFiltro} cargando={d.cargando} />
+            tribunas={tribunas} agotadas={d.tribunasAgotadas} filtro={filtro} onFiltro={setFiltro} cargando={d.cargando} />
           {d.catalogo && d.disp && (
             <ResumenCompra extras={d.extras} catalogo={d.catalogo} precio={d.precio} mias={d.mias} onQuitar={d.liberar} onVolar={(i) => (i < nCat ? alPuesto(i) : alArea(d.extras.current.info[i - nCat].area))}
               onVence={d.vencida} onComprar={d.comprar} compra={d.compra} onCerrarCompra={d.limpiarCompra} />
@@ -133,6 +142,8 @@ export default function App() {
       {info?.s && (
         <div className="pointer-events-none fixed z-20 rounded-xl border border-white/10 bg-slate-900/95 px-3 py-2 text-xs shadow-xl" style={{ left: hover.x + 14, top: hover.y + 14 }}>
           <div className="text-sm font-semibold">{nombreTribuna(info.s.tribuna)} · Sector {info.s.numeroSector}</div>
+          {info.r && info.r.vendibles === 0 && <div className="mt-0.5 inline-block rounded bg-slate-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">No disponible · tras la tarima</div>}
+          {info.r && info.r.vendibles > 0 && info.r.libres === 0 && <div className="mt-0.5 inline-block rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Agotado</div>}
           <div className="text-slate-300">Desde {info.r && Number.isFinite(info.r.desde) ? cop(info.r.desde) : '—'}</div>
           <div className="text-slate-400">{info.r?.libres ?? 0} de {info.r?.total ?? 0} disponibles</div>
         </div>

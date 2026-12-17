@@ -237,3 +237,14 @@ test('tarima con pasarela e isla: se valida, se guarda y se devuelve', async () 
   assert.equal((await (await fetch(`${API}/eventos/${em.id}/disponibilidad`)).json()).tarima.modelo, 'ARCO');
   assert.equal((await post({ ...base(), tarima: { ...base().tarima, modelo: 'CASTILLO' } })).status, 400);
 });
+
+test('una zona o palco no puede cruzarse con la tarima ni con su pasarela', async () => {
+  const t = { ...base().tarima, x: 0, z: -34, giro: 0, ancho: 26, fondo: 11, pasarelaLargo: 30, pasarelaAncho: 4 };
+  const area = (x, z) => ({ tipo: 'ZONA_NUMERADA', nombre: 'Platea', x, z, ancho: 26, fondo: 10, filas: 3, columnas: 10, precio: 200000, color: '#3b82f6' });
+  const sobre = await post({ ...base(), tarima: t, areas: [area(0, -6)] });   // la pasarela cruza por el medio
+  assert.equal(sobre.status, 400);
+  assert.match((await sobre.json()).error || '', /se cruza con la tarima/);
+  const al_lado = await post({ ...base(), tarima: t, areas: [area(0, 14)] }); // pasada la pasarela
+  assert.equal(al_lado.status, 201);
+  creados.push((await al_lado.json()).id);
+});

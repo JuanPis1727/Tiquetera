@@ -22,6 +22,19 @@ function ajustarCancha(scene, escala = 1) {
 }
 const LIBRE_RADIO_CLICK = 5; // px: más que esto se considera arrastre, no clic
 
+const GRIS_AGOTADO = new THREE.Color('#3a4352');
+/** Marca y pinta de gris los sectores sin un puesto libre (ni mío). Fuera del componente: muta las mallas del modelo. */
+function pintarAgotados(sectores, porSector, est, mias) {
+  for (const m of sectores) {
+    const ids = porSector.get(m.userData.sectorId) ?? [];
+    let vendibles = 0, libres = 0, mio = false;
+    for (const i of ids) { const e = est[i]; if (e !== E.OCULTO) vendibles++; if (e === E.LIBRE) libres++; if (mias.has(i)) mio = true; }
+    const agotado = (vendibles > 0 && libres === 0 && !mio) || (ids.length > 0 && vendibles === 0); // agotado, o sin vista por la tarima
+    m.userData.agotado = agotado;
+    m.userData.base = agotado ? GRIS_AGOTADO : m.userData.original;
+    if (m.material.color && m.userData.base) m.material.color.copy(m.userData.base);
+  }
+}
 const tmp = new THREE.Object3D();
 const color = new THREE.Color();
 
@@ -68,7 +81,7 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
       const s = porMesh.get(o.name);
       if (s) {
         o.material = o.material.clone();
-        o.userData = { sectorId: s.id, base: o.material.color?.clone() };
+        o.userData = { sectorId: s.id, base: o.material.color?.clone(), original: o.material.color?.clone() };
         lista.push(o);
       } else {
         o.raycast = () => {};
@@ -78,33 +91,25 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
   }, [scene, catalogo]);
 
   const objetivo = useMemo(() => new THREE.Vector3(...disp.target), [disp.target]);
-  const clavesOcultas = disp.sectoresOcultos.join(',');
-
-  // Sectores detrás de la tarima: se oculta también su malla (no solo sus sillas)
-  useLayoutEffect(() => {
-    const ocultos = new Set(disp.sectoresOcultos);
-    sectores.forEach((m) => { m.visible = !ocultos.has(m.userData.sectorId); });
-  }, [sectores, disp.sectoresOcultos]);
 
   // Posición y orientación de cada silla (solo se recalcula si cambia la fecha/escenario)
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
-    const ocultos = new Set(disp.sectoresOcultos);
     for (const [mesh, ids, nodo] of [[conRef.current, grupos.con, maestras.con], [sinRef.current, grupos.sin, maestras.sin]]) {
       if (!mesh || !nodo) continue;
       ids.forEach((idx, k) => {
         const y = a.y[idx] - ALTURA_CENTRO_SILLA;
         tmp.position.set(a.x[idx], y, a.z[idx]);
         tmp.lookAt(objetivo.x, y, objetivo.z);          // el frente de la silla mira al escenario
-        tmp.scale.setScalar(ocultos.has(a.sectorId[idx]) ? 0 : 1);
+        tmp.scale.setScalar(1); // los sectores sin vista (tras la tarima) se muestran en gris, no desaparecen
         tmp.updateMatrix();
         m.multiplyMatrices(tmp.matrix, nodo.matrixWorld);
         mesh.setMatrixAt(k, m);
       });
       mesh.instanceMatrix.needsUpdate = true;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [a, grupos, maestras, objetivo, clavesOcultas]);
+     
+  }, [a, grupos, maestras, objetivo]);
 
   // Colores según estado / modo / filtros: solo se tocan los colores, nunca la geometría
   const coloresSector = useMemo(() => new Map(catalogo.sectores.map((s) => [s.id, new THREE.Color(s.colorHex || '#888888')])), [catalogo]);
@@ -130,6 +135,13 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, mias, modoColor, filtro, destacados, grupos, precio, catalogo]);
+
+  // Sector agotado (sin un puesto libre ni mío): toda su estructura en gris
+  useLayoutEffect(() => {
+    const est = estado.current; if (!est) return;
+    pintarAgotados(sectores, grupos.porSector, est, mias);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sectores, grupos, version, mias]);
 
   // ── Cámara: tres niveles ──────────────────────────────────────────────────────────────────────
   const soltarLimites = useCallback(() => {
@@ -207,7 +219,7 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
     const pintarHover = (sectorId) => {
       sectores.forEach((m) => {
         const on = m.userData.sectorId === sectorId;
-        if (m.material.color && m.userData.base) m.material.color.copy(m.userData.base).offsetHSL(0, 0, on ? 0.18 : 0);
+        if (m.material.color && m.userData.base) m.material.color.copy(m.userData.base).offsetHSL(0, 0, on && !m.userData.agotado ? 0.18 : 0);
       });
     };
     const down = (ev) => { desde = { x: ev.clientX, y: ev.clientY }; };
@@ -273,7 +285,7 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
       <primitive object={scene} />
       {maestras.con && <instancedMesh key={`con-${n}-${maestras.con.uuid}`} ref={conRef} args={[maestras.con.geometry, material, grupos.con.length]} frustumCulled={false} />}
       {maestras.sin && <instancedMesh key={`sin-${n}-${maestras.sin.uuid}`} ref={sinRef} args={[maestras.sin.geometry, material, grupos.sin.length]} frustumCulled={false} />}
-      {areas.length > 0 && <AreasEvento grupoRef={areasRef} areas={areas} desde={n} estado={estado} version={version} mias={mias} seleccionada={areaSel} />}
+      {areas.length > 0 && <AreasEvento grupoRef={areasRef} areas={areas} desde={n} estado={estado} version={version} mias={mias} seleccionada={areaSel} mira={t ? [t.x, t.z] : null} />}
       {t && <Tarima t={t} />}
     </>
   );

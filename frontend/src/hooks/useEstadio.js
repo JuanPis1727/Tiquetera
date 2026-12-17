@@ -152,14 +152,26 @@ export function useEstadio() {
     const m = new Map();
     const a = catalogo.asientos;
     for (let i = 0; i < a.id.length; i++) {
-      const r = m.get(a.sectorId[i]) || { libres: 0, total: 0, desde: Infinity };
+      const r = m.get(a.sectorId[i]) || { libres: 0, total: 0, vendibles: 0, desde: Infinity };
       r.total++;
+      if (estadoRef.current[i] !== E.OCULTO) r.vendibles++;
       if (estadoRef.current[i] === E.LIBRE) { r.libres++; r.desde = Math.min(r.desde, precio?.[i] ?? Infinity); }
       m.set(a.sectorId[i], r);
     }
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalogo, precio, version]);
+
+  // Localidades (tribunas) sin un solo puesto libre, ignorando los sectores ocultos por la tarima
+  const tribunasAgotadas = useMemo(() => {
+    const t = new Map();
+    for (const s of catalogo?.sectores ?? []) {
+      const r = resumenSectores.get(s.id); if (!r) continue;
+      const x = t.get(s.tribuna) || { libres: 0, vendibles: 0 };
+      x.libres += r.libres; x.vendibles += r.vendibles; t.set(s.tribuna, x);
+    }
+    return new Set([...t].filter(([, x]) => x.vendibles > 0 && x.libres === 0).map(([k]) => k));
+  }, [catalogo, resumenSectores]);
 
   // 4) Acciones del usuario
   // Id de inventario de un índice (sillas del catálogo o unidades de zonas/palcos)
@@ -204,7 +216,7 @@ export function useEstadio() {
   }, [eventoId, catalogo, cargarDisponibilidad, avisar]);
 
   return {
-    recintos, ubicacionId, setUbicacionId, sinModelo, recargarFechas, fechas, eventoId, setEventoId, catalogo, disp, precio, estado: estadoRef, version, cargando, error, aviso,
+    recintos, ubicacionId, setUbicacionId, sinModelo, recargarFechas, fechas, eventoId, setEventoId, catalogo, disp, precio, estado: estadoRef, version, cargando, error, aviso, avisar, tribunasAgotadas,
     mias, resumenSectores, seleccionar, reservar, liberar, extras, comprar, compra, limpiarCompra: () => setCompra(null), vencida, invToIdx,
   };
 }

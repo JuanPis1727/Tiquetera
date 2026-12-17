@@ -70,6 +70,33 @@ export function sugerirOcultos(catalogo, t, { incluirAltas = false } = {}) {
   return ocultos;
 }
 
+
+// ── Choque de una zona/palco con la tarima, su pasarela o su isla (las sillas que queden debajo no se verían) ──
+const rect = (cx, cz, w, d, giro) => ({ cx, cz, w, d, c: Math.cos(giro || 0), s: Math.sin(giro || 0) });
+const aMundo = (t, lx, lz) => [t.x + lx * Math.cos(t.giro || 0) + lz * Math.sin(t.giro || 0), t.z - lx * Math.sin(t.giro || 0) + lz * Math.cos(t.giro || 0)];
+function huellasTarima(t) {
+  const lista = [rect(t.x, t.z, t.ancho, t.fondo, t.giro)];
+  const L = Number(t.pasarelaLargo) || 0, P = Number(t.pasarelaAncho) || 0, IA = Number(t.islaAncho) || 0, IF = Number(t.islaFondo) || 0;
+  if (L > 0 && P > 0) {
+    const [px, pz] = aMundo(t, 0, t.fondo / 2 + L / 2); lista.push(rect(px, pz, P, L, t.giro));
+    if (IA > 0 && IF > 0) { const [ix, iz] = aMundo(t, 0, t.fondo / 2 + L + IF / 2); lista.push(rect(ix, iz, IA, IF, t.giro)); }
+  }
+  return lista;
+}
+function seCruzan(A, B) { // teorema del eje separador entre dos rectángulos girados
+  const ejes = [[A.c, -A.s], [A.s, A.c], [B.c, -B.s], [B.s, B.c]];
+  const esq = (R) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [R.cx + (i * R.w / 2) * R.c + (j * R.d / 2) * R.s, R.cz - (i * R.w / 2) * R.s + (j * R.d / 2) * R.c]);
+  const ca = esq(A), cb = esq(B);
+  for (const [ex, ez] of ejes) {
+    const pa = ca.map(([x, z]) => x * ex + z * ez), pb = cb.map(([x, z]) => x * ex + z * ez);
+    if (Math.max(...pa) <= Math.min(...pb) + 0.01 || Math.max(...pb) <= Math.min(...pa) + 0.01) return false;
+  }
+  return true;
+}
+
+/** ¿El área se cruza con la tarima, la pasarela o la isla? */
+export const chocaConTarima = (a, t) => !!t && huellasTarima(t).some((h) => seCruzan(rect(a.x, a.z, a.ancho, a.fondo, a.giro), h));
+
 /** `disp` sintético para previsualizar un evento que aún no existe (todo disponible salvo lo oculto). */
 export const capacidadDe = (a) => (a.tipo === 'ZONA_NUMERADA' ? (Number(a.filas) || 0) * (Number(a.columnas) || 0) : Number(a.capacidad) || 0);
 

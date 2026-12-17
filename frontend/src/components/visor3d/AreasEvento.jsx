@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Edges, Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { COLOR, E } from '../../lib/estados.js';
+import { MATERIAL_SILLA, SILLA, SILLA_ANCHO, SILLA_FONDO } from './SillaEvento.js';
 
 // Altura del césped del modelo: las zonas flotan sobre él para no quedar enterradas bajo la cancha
 export const Y_SUELO = 0.7;
@@ -33,18 +34,18 @@ export function ojosEn(a, u) {
 }
 
 /** Zonas de cancha y palcos de un concierto. Sus unidades son índices consecutivos a partir de `desde` (n del catálogo). */
-export default function AreasEvento({ grupoRef, areas, desde, estado, version, mias, seleccionada }) {
+export default function AreasEvento({ grupoRef, areas, desde, estado, version, mias, seleccionada, mira }) {
   const comienzos = useMemo(() => inicios(areas), [areas]);
   return (
     <group ref={grupoRef}>
       {areas.map((a, ai) => (
-        <Area key={`${a.id ?? a.nombre}-${ai}`} a={a} ai={ai} inicio={desde + comienzos[ai]} estado={estado} version={version} mias={mias} activa={seleccionada === ai} />
+        <Area key={`${a.id ?? a.nombre}-${ai}`} a={a} ai={ai} inicio={desde + comienzos[ai]} estado={estado} version={version} mias={mias} activa={seleccionada === ai} mira={mira} />
       ))}
     </group>
   );
 }
 
-function Area({ a, ai, inicio, estado, version, mias, activa }) {
+function Area({ a, ai, inicio, estado, version, mias, activa, mira }) {
   const sillas = useRef(null);
   const base = useMemo(() => new THREE.Color(a.color), [a.color]);
   const ud = { areaIdx: ai, inicio };
@@ -57,14 +58,23 @@ function Area({ a, ai, inicio, estado, version, mias, activa }) {
 
   useLayoutEffect(() => {
     const m = sillas.current; if (!m || !conSillas) return;
-    const escala = esPalco ? 0.75 : Math.min(1, (a.ancho / a.columnas) * 0.6, (a.fondo / a.filas) * 0.6);
+    const sepX = esPalco ? Math.min(1.2, (a.ancho - 1.2) / Math.ceil(a.capacidad / (a.capacidad > 6 ? 2 : 1))) : a.ancho / a.columnas;
+    const sepZ = esPalco ? 1.1 : a.fondo / a.filas;
+    const g = a.giro || 0, base = esPalco ? 0.14 : 0.2;
+    // tamaño real de la silla, ampliado hasta 1,4× si sobra espacio y reducido si no cabe
+    const escala = Math.min(1.4, (sepX * 0.8) / SILLA_ANCHO, (sepZ * 0.8) / SILLA_FONDO);
     for (let u = 0; u < a.capacidad; u++) {
       const p = posicionLocal(a, u);
-      tmp.position.set(p.x, p.y, p.z); tmp.scale.setScalar(escala); tmp.updateMatrix();
+      let yaw = Math.PI; // sin tarima, de frente al fondo del área
+      if (mira) { // el frente de la silla mira a la tarima
+        const wx = a.x + p.x * Math.cos(g) + p.z * Math.sin(g), wz = a.z - p.x * Math.sin(g) + p.z * Math.cos(g);
+        yaw = Math.atan2(mira[0] - wx, mira[1] - wz) - g;
+      }
+      tmp.position.set(p.x, base, p.z); tmp.rotation.set(0, yaw, 0); tmp.scale.setScalar(escala); tmp.updateMatrix();
       m.setMatrixAt(u, tmp.matrix);
     }
     m.instanceMatrix.needsUpdate = true;
-  }, [a, conSillas, esPalco]);
+  }, [a, conSillas, esPalco, mira]);
 
   useLayoutEffect(() => {
     const m = sillas.current; const e = estado.current; if (!m || !e) return;
@@ -77,18 +87,17 @@ function Area({ a, ai, inicio, estado, version, mias, activa }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, mias, base, a.capacidad, inicio]);
 
-  const agotada = libres === 0;
+  let conMias = false; for (let u = 0; u < a.capacidad && !conMias; u++) conMias = mias.has(inicio + u);
+  const agotada = libres === 0 && !conMias;
   const tono = agotada ? COLOR.ocupada : a.color;
   const rotulo = esPalco ? a.nombre : `${a.nombre} · ${a.tipo === 'ZONA_GENERAL' ? 'de pie' : 'numerada'}`;
   const sillasMesh = conSillas && (
-    <instancedMesh key={`${a.capacidad}-${a.columnas}`} ref={sillas} args={[undefined, undefined, a.capacidad]} frustumCulled={false} userData={{ ...ud, sillas: true }}>
-      <boxGeometry args={[0.8, 0.8, 0.8]} /><meshStandardMaterial roughness={0.6} />
-    </instancedMesh>
+    <instancedMesh key={`${a.capacidad}-${a.columnas}`} ref={sillas} args={[SILLA, MATERIAL_SILLA, a.capacidad]} frustumCulled={false} userData={{ ...ud, sillas: true }} />
   );
   const etiqueta = (y) => (
     <Html position={[0, y, 0]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
       <div className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-medium shadow-lg ${activa ? 'bg-white text-slate-900' : 'bg-slate-900/80 text-white'}`}>
-        {rotulo}{activa || !esPalco ? ` · ${libres}/${a.capacidad}` : ''}
+        {rotulo}{agotada ? <span className="ml-1 rounded bg-red-600 px-1 text-[9px] font-bold tracking-wide text-white">AGOTADO</span> : (activa || !esPalco ? ` · ${libres}/${a.capacidad}` : '')}
       </div>
     </Html>
   );

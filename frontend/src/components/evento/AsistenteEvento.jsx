@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api.js';
 import { cop, nombreTribuna } from '../../lib/estados.js';
-import { capacidadDe, geometriaSectores, presetTarima, sugerirOcultos } from '../../lib/escenario.js';
+import { capacidadDe, chocaConTarima, geometriaSectores, presetTarima, sugerirOcultos } from '../../lib/escenario.js';
 import MapaPlanta from './MapaPlanta.jsx';
 import { MODELOS_TARIMA } from '../visor3d/TarimaModelos.jsx';
 
@@ -13,7 +13,7 @@ const NUEVA = {
   ZONA_NUMERADA: { etiqueta: 'Zona numerada', ancho: 24, fondo: 12, precio: 250000, filas: 4, columnas: 12 },
   PALCO: { etiqueta: 'Palco', ancho: 8, fondo: 6, precio: 400000, capacidad: 8 },
 };
-const areaValida = (a, otras) => a.nombre.trim().length >= 2 && Number(a.precio) >= 1000 && capacidadDe(a) > 0
+const areaValida = (a, otras, tarima) => !chocaConTarima(a, tarima) && a.nombre.trim().length >= 2 && Number(a.precio) >= 1000 && capacidadDe(a) > 0
   && Number(a.ancho) >= 2 && Number(a.fondo) >= 2 && otras.filter((b) => b.nombre.trim().toLowerCase() === a.nombre.trim().toLowerCase()).length === 1;
 const PRESETS = [['SUR', 'Sur'], ['NORTE', 'Norte'], ['ORIENTAL', 'Oriental'], ['OCCIDENTAL', 'Occidental'], ['CENTRO', 'Centro']];
 
@@ -93,7 +93,7 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
   const puedeAvanzar = () => {
     if (actual === 'Recinto') return !!catalogo && !sinModelo;
     if (actual === 'Evento') return datos.nombre.trim().length >= 3 && datos.fecha && new Date(datos.fecha) > new Date();
-    if (actual === 'Zonas') return areas.every((a) => areaValida(a, areas));
+    if (actual === 'Zonas') return areas.every((a) => areaValida(a, areas, tarima));
     if (actual === 'Precios') return localidades.every((l) => Number(precios[l.tribuna]) >= 1000);
     return true;
   };
@@ -246,7 +246,7 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
               ))}
               {!areas.length && <li className="text-xs text-slate-500">Sin zonas ni palcos: toda la cancha queda libre.</li>}
             </ul>
-            {areas[selArea] && <EditorArea a={areas[selArea]} onChange={(patch) => cambiar(selArea, patch)} onVer={verDesde ? () => verDesde(selArea) : null} />}
+            {areas[selArea] && <EditorArea choca={chocaConTarima(areas[selArea], tarima)} a={areas[selArea]} onChange={(patch) => cambiar(selArea, patch)} onVer={verDesde ? () => verDesde(selArea) : null} />}
           </>
         )}
 
@@ -306,7 +306,7 @@ function Campo({ etiqueta, valor, onChange, min, max, step = 1, tipo = 'number' 
 const etiqueta_ = etiqueta;
 
 /** Propiedades de la zona o palco seleccionado. */
-function EditorArea({ a, onChange, onVer }) {
+function EditorArea({ a, onChange, onVer, choca }) {
   return (
     <div className="grid grid-cols-3 gap-2 rounded-xl border border-white/10 bg-white/5 p-3">
       <div className="col-span-2"><Campo etiqueta="Nombre" tipo="text" valor={a.nombre} onChange={(v) => onChange({ nombre: v })} /></div>
@@ -320,6 +320,7 @@ function EditorArea({ a, onChange, onVer }) {
       <Campo etiqueta="Giro (°)" valor={Math.round(((a.giro || 0) * 180) / Math.PI)} min={-360} max={360} step={5} onChange={(v) => onChange({ giro: ((Number(v) || 0) * Math.PI) / 180 })} />
       <Campo etiqueta="X" valor={a.x} step={0.5} onChange={(v) => onChange({ x: v })} />
       <Campo etiqueta="Z" valor={a.z} step={0.5} onChange={(v) => onChange({ z: v })} />
+      {choca && <p className="col-span-3 rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Esta área se cruza con la tarima, la pasarela o la isla: las sillas que queden debajo no se verían. Muévela o hazla más pequeña para continuar.</p>}
       {onVer && <button type="button" onClick={onVer} className="col-span-3 rounded-lg bg-white/10 py-1.5 text-xs hover:bg-white/20">Ver el escenario desde aquí</button>}
     </div>
   );
