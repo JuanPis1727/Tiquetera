@@ -7,6 +7,18 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { ALTURA_CENTRO_SILLA, ALTURA_OJOS_SENTADO, COLOR, E } from '../../lib/estados.js';
 
 const VISTA_GENERAL = { pos: [170, 130, 190], mira: [0, 0, 0] };
+// La cancha del modelo se ve grande respecto a las tribunas: se reduce desde el centro (solo en planta).
+const ESCALA_CANCHA = 0.8;
+const esCancha = (n) => /^(Cancha_Franja_|Lineas_Cancha|Arco_|Red_Arco_)/.test(n);
+function ajustarCancha(scene) {
+  if (scene.userData.canchaAjustada) return; // la escena está en caché: se ajusta una sola vez
+  scene.userData.canchaAjustada = true;
+  scene.traverse((o) => {
+    if (!esCancha(o.name)) return;
+    o.position.x *= ESCALA_CANCHA; o.position.z *= ESCALA_CANCHA;
+    if (/^(Cancha_Franja_|Lineas_Cancha)/.test(o.name)) o.scale.multiplyScalar(ESCALA_CANCHA); // los arcos conservan su tamaño real
+  });
+}
 const LIBRE_RADIO_CLICK = 5; // px: más que esto se considera arrastre, no clic
 
 const tmp = new THREE.Object3D();
@@ -15,6 +27,7 @@ const color = new THREE.Color();
 /** Escena 3D: estadio (.glb), sillas instanciadas, sectores interactivos, tarima y cámara. */
 const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias, modoColor, filtro, destacados, nivel, onNivel, onSector, onHoverSector, onSeat }) => {
   const { scene } = useLoader(GLTFLoader, glbUrl, (loader) => loader.setMeshoptDecoder(MeshoptDecoder));
+  ajustarCancha(scene);
   const { gl, camera, raycaster } = useThree();
   const controlsRef = useRef(null);
   const conRef = useRef(null);
