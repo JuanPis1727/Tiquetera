@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
+import { reloj } from '../../api.js';
 
 const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
 /** Cuenta atrás hasta el vencimiento más próximo de las reservas de esta sesión. */
 export default function Temporizador({ mias, onVence }) {
-  const [ahora, setAhora] = useState(() => Date.now());
+  const [ahora, setAhora] = useState(() => reloj.ahora());
   useEffect(() => {
     if (!mias.size) return undefined;
-    const t = setInterval(() => setAhora(Date.now()), 500);
+    const t = setInterval(() => setAhora(reloj.ahora()), 500);
     return () => clearInterval(t);
   }, [mias]);
 

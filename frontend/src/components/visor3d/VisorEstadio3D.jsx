@@ -1,7 +1,9 @@
 import { forwardRef, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
-import { CameraControls, useGLTF } from '@react-three/drei';
+import { Canvas, useLoader, useThree } from '@react-three/fiber';
+import { CameraControls } from '@react-three/drei';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { ALTURA_CENTRO_SILLA, ALTURA_OJOS_SENTADO, COLOR, E } from '../../lib/estados.js';
 
 const VISTA_GENERAL = { pos: [170, 130, 190], mira: [0, 0, 0] };
@@ -12,7 +14,7 @@ const color = new THREE.Color();
 
 /** Escena 3D: estadio (.glb), sillas instanciadas, sectores interactivos, tarima y cámara. */
 const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias, modoColor, filtro, destacados, nivel, onNivel, onSector, onHoverSector, onSeat }) => {
-  const { scene, nodes } = useGLTF(glbUrl);
+  const { scene } = useLoader(GLTFLoader, glbUrl, (loader) => loader.setMeshoptDecoder(MeshoptDecoder));
   const { gl, camera, raycaster } = useThree();
   const controlsRef = useRef(null);
   const conRef = useRef(null);
@@ -24,10 +26,10 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
   // Maestras de silla (dos mallas) y su matriz de nodo: el .glb está cuantizado (meshopt), así que
   // la transformación del nodo forma parte de la geometría y se compone con la de cada instancia.
   const maestras = useMemo(() => {
-    const con = nodes.Silla_Maestra_ConEspaldar, sin = nodes.Silla_Maestra_SinEspaldar;
+    const con = scene.getObjectByName('Silla_Maestra_ConEspaldar'), sin = scene.getObjectByName('Silla_Maestra_SinEspaldar');
     [con, sin].forEach((m) => { if (m) { m.visible = false; m.updateWorldMatrix(true, false); } });
     return { con, sin };
-  }, [nodes]);
+  }, [scene]);
 
   // Índices del catálogo por tipo de silla y por sector
   const grupos = useMemo(() => {
@@ -61,6 +63,12 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
 
   const objetivo = useMemo(() => new THREE.Vector3(...disp.target), [disp.target]);
   const clavesOcultas = disp.sectoresOcultos.join(',');
+
+  // Sectores detrás de la tarima: se oculta también su malla (no solo sus sillas)
+  useLayoutEffect(() => {
+    const ocultos = new Set(disp.sectoresOcultos);
+    sectores.forEach((m) => { m.visible = !ocultos.has(m.userData.sectorId); });
+  }, [sectores, disp.sectoresOcultos]);
 
   // Posición y orientación de cada silla (solo se recalcula si cambia la fecha/escenario)
   useLayoutEffect(() => {
@@ -214,19 +222,12 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
   }, [gl, camera, raycaster, sectores, grupos, estado, nivel, onSeat, onSector, onHoverSector]);
 
   // ── Liberación de memoria WebGL al desmontar ──────────────────────────────────────────────────
+  // El modelo (scene) pertenece a la caché de useLoader y se comparte entre montajes: no se libera aquí
+  // (borrar la caché en el cleanup provoca recargas infinitas con StrictMode). Se liberan los recursos propios.
   useEffect(() => () => {
     material.dispose();
     conRef.current?.dispose(); sinRef.current?.dispose();
-    scene.traverse((o) => {
-      if (!o.isMesh) return;
-      o.geometry?.dispose();
-      (Array.isArray(o.material) ? o.material : [o.material]).forEach((mt) => {
-        Object.values(mt).forEach((v) => v?.isTexture && v.dispose());
-        mt.dispose();
-      });
-    });
-    useGLTF.clear(glbUrl);
-  }, [material, scene, glbUrl]);
+  }, [material]);
 
   const t = disp.tarima;
   return (

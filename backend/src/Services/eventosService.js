@@ -11,6 +11,7 @@ const cacheCatalogo = new Map();   // ubicacionId -> { datos, json, gz, etag }
 // Parte estática de una fecha (secciones/precios + ids de inventario): una vez por evento.
 const cacheEvento = new Map();     // eventoId -> { datos, json, gz, ... }
 
+const gzipAsync = require('util').promisify(zlib.gzip);
 const gz = (s, level = 9) => zlib.gzipSync(s, { level });
 
 async function catalogoDeRecinto(ubicacionId) {
@@ -103,11 +104,25 @@ async function dinamico(eventoId, sessionId) {
 }
 
 // Respuesta = cabecera estática (serializada y comprimida una vez) + cola dinámica pequeña.
-// Los dos trozos de gzip se concatenan (gzip multi-miembro, RFC 1952): el cliente descomprime un único JSON.
-function responder(est, dyn, aceptaGzip) {
+// OJO: el gzip multi-miembro (RFC 1952) no sirve: los navegadores solo descomprimen el primer miembro.
+// Se comprime el cuerpo completo en un único flujo (nivel 1, asíncrono para no bloquear el event loop).
+async function gzComprimido(est, tail) {
+  const clave = tail + est.head.length + est.head.slice(0, 200);
+  let buf = cacheGz.get(clave);
+  if (!buf) {
+    buf = await gzipAsync(est.head + tail, { level: 1 });
+    if (cacheGz.size >= 64) cacheGz.delete(cacheGz.keys().next().value);
+    cacheGz.set(clave, buf);
+  }
+  return buf;
+}
+
+// Caché del cuerpo ya comprimido por (cabecera estática + cola): si no cambió nada, se reutiliza.
+const cacheGz = new Map();
+async function responder(est, dyn, aceptaGzip) {
   const tail = `,"noDisponibles":${JSON.stringify(dyn.noDisponibles)},"sectoresOcultos":${JSON.stringify(dyn.sectoresOcultos)},"misReservas":${JSON.stringify(dyn.misReservas)}}`;
   return aceptaGzip
-    ? { gzip: true, cuerpo: Buffer.concat([est.headGz, zlib.gzipSync(tail, { level: 1 })]) }
+    ? { gzip: true, cuerpo: await gzComprimido(est, tail) }
     : { gzip: false, cuerpo: est.head + tail };
 }
 
@@ -150,6 +165,6 @@ async function listarEventos({ ubicacionId, soloPublicados = true }) {
     { u: ubicacionId ?? null, p: soloPublicados ? 1 : 0 });
 }
 
-const invalidarCache = (eventoId) => (eventoId ? cacheEvento.delete(eventoId) : (cacheEvento.clear(), cacheCatalogo.clear()));
+const invalidarCache = (eventoId) => { cacheGz.clear(); return eventoId ? cacheEvento.delete(eventoId) : (cacheEvento.clear(), cacheCatalogo.clear()); };
 
 module.exports = { catalogoDeRecinto, disponibilidad, mapa3d, listarEventos, invalidarCache };

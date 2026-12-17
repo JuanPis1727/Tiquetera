@@ -6,8 +6,14 @@ export const sessionId = (() => {
   return s;
 })();
 
+// Desfase entre el reloj del servidor y el de este navegador (cabecera Date): los vencimientos de las
+// reservas se miden con la hora del servidor, no con la del equipo del usuario.
+export const reloj = { desfase: 0, ahora: () => Date.now() + reloj.desfase };
+
 async function pedir(url, opciones) {
   const r = await fetch(url, opciones);
+  const fechaServidor = Date.parse(r.headers.get('date') || '');
+  if (!Number.isNaN(fechaServidor)) reloj.desfase = fechaServidor - Date.now();
   const cuerpo = r.status === 204 ? null : await r.json().catch(() => null);
   if (!r.ok) {
     const e = new Error(cuerpo?.error || `Error ${r.status}`);
