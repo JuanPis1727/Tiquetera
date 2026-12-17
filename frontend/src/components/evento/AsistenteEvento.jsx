@@ -1,17 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api.js';
 import { cop, nombreTribuna } from '../../lib/estados.js';
-import { geometriaSectores, presetTarima, sugerirOcultos } from '../../lib/escenario.js';
+import { capacidadDe, geometriaSectores, presetTarima, sugerirOcultos } from '../../lib/escenario.js';
 import MapaPlanta from './MapaPlanta.jsx';
 
 const campo = 'w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm outline-none focus:border-emerald-400';
 const etiqueta = 'mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400';
+const PALETA = ['#ef4444', '#3b82f6', '#eab308', '#22c55e', '#ec4899', '#06b6d4', '#f97316', '#a855f7'];
+const NUEVA = {
+  ZONA_GENERAL: { etiqueta: 'Zona general', ancho: 30, fondo: 20, precio: 150000, capacidad: 500 },
+  ZONA_NUMERADA: { etiqueta: 'Zona numerada', ancho: 24, fondo: 12, precio: 250000, filas: 4, columnas: 12 },
+  PALCO: { etiqueta: 'Palco', ancho: 7, fondo: 5, alto: 3, precio: 400000, capacidad: 6 },
+};
+const areaValida = (a, otras) => a.nombre.trim().length >= 2 && Number(a.precio) >= 1000 && capacidadDe(a) > 0
+  && Number(a.ancho) >= 2 && Number(a.fondo) >= 2 && otras.filter((b) => b.nombre.trim().toLowerCase() === a.nombre.trim().toLowerCase()).length === 1;
 const PRESETS = [['SUR', 'Sur'], ['NORTE', 'Norte'], ['ORIENTAL', 'Oriental'], ['OCCIDENTAL', 'Occidental'], ['CENTRO', 'Centro']];
 
 const fechaLocalMin = () => { const d = new Date(Date.now() + 36e5); d.setMinutes(0, 0, 0); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
 
 /** Asistente para crear un evento: recinto → datos → tarima (conciertos) → precios por localidad → resumen. */
-export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicacion, catalogo, sinModelo, onBorrador, onCerrar, onCreado }) {
+export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicacion, catalogo, sinModelo, onBorrador, registrarSeleccion, onCerrar, onCreado }) {
   const [paso, setPaso] = useState(0);
   const [busqueda, setBusqueda] = useState('');
   const [datos, setDatos] = useState({ nombre: '', tipo: 'CONCIERTO', fecha: '', descripcion: '' });
@@ -20,11 +28,13 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
   const [catPrevio, setCatPrevio] = useState(null);
   const [incluirAltas, setIncluirAltas] = useState(false);
   const [precios, setPrecios] = useState({});
+  const [areas, setAreas] = useState([]);       // zonas de cancha y palcos (solo conciertos)
+  const [selArea, setSelArea] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState(null);
 
   const esConcierto = datos.tipo === 'CONCIERTO';
-  const pasos = useMemo(() => (esConcierto ? ['Recinto', 'Evento', 'Tarima', 'Precios', 'Resumen'] : ['Recinto', 'Evento', 'Precios', 'Resumen']), [esConcierto]);
+  const pasos = useMemo(() => (esConcierto ? ['Recinto', 'Evento', 'Tarima', 'Zonas', 'Precios', 'Resumen'] : ['Recinto', 'Evento', 'Precios', 'Resumen']), [esConcierto]);
   const actual = pasos[paso];
 
   const geo = useMemo(() => (catalogo ? geometriaSectores(catalogo) : new Map()), [catalogo]);
@@ -35,6 +45,7 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
     if (catalogo) {
       setTarima(presetTarima('SUR', catalogo.recinto.cancha));
       setManual(null);
+      setAreas([]); setSelArea(null);
       const p = {};
       for (const s of catalogo.sectores) if (!(s.tribuna in p)) p[s.tribuna] = s.precioBase;
       setPrecios(p);
@@ -45,7 +56,18 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
   const ocultos = useMemo(() => manual ?? (catalogo && tarima ? sugerirOcultos(catalogo, tarima, { incluirAltas }) : new Set()), [manual, catalogo, tarima, incluirAltas]);
 
   // El visor 3D muestra el borrador en vivo
-  useEffect(() => { onBorrador(catalogo ? { tarima: esConcierto ? tarima : null, ocultos: esConcierto ? ocultos : new Set() } : null); }, [catalogo, tarima, ocultos, esConcierto, onBorrador]);
+  useEffect(() => { onBorrador(catalogo ? { tarima: esConcierto ? tarima : null, ocultos: esConcierto ? ocultos : new Set(), areas: esConcierto ? areas : [], areaSel: selArea } : null); }, [catalogo, tarima, ocultos, esConcierto, areas, selArea, onBorrador]);
+  useEffect(() => { registrarSeleccion?.((i) => { setSelArea(i); }); }, [registrarSeleccion]);
+
+  const cambiar = (i, patch) => setAreas((l) => l.map((a, j) => (j === i ? { ...a, ...patch } : a)));
+  const agregar = (tipo) => {
+    const plantilla = NUEVA[tipo];
+    const { etiqueta, ...campos } = plantilla;
+    const mismas = areas.filter((a) => a.tipo === tipo).length;
+    setAreas([...areas, { tipo, nombre: `${etiqueta} ${mismas + 1}`, color: PALETA[areas.length % PALETA.length], x: (areas.length % 3 - 1) * 12, z: tarima && tarima.z > 0 ? -6 : 6, giro: 0, ...campos }]);
+    setSelArea(areas.length);
+  };
+  const quitar = (i) => { setAreas(areas.filter((_, j) => j !== i)); setSelArea(null); };
   useEffect(() => () => onBorrador(null), [onBorrador]);
 
   const localidades = useMemo(() => {
@@ -59,8 +81,10 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
     }
     return [...m.values()];
   }, [catalogo, ocultos, esConcierto]);
+  const aforoAreas = areas.reduce((t, a) => t + capacidadDe(a), 0);
+  const ingresoAreas = areas.reduce((t, a) => t + capacidadDe(a) * (Number(a.precio) || 0), 0);
   const vendible = localidades.reduce((t, l) => t + l.vendible, 0);
-  const ingreso = localidades.reduce((t, l) => t + l.vendible * (Number(precios[l.tribuna]) || 0), 0);
+  const ingreso = localidades.reduce((t, l) => t + l.vendible * (Number(precios[l.tribuna]) || 0), 0) + ingresoAreas;
 
   const recinto = recintos.find((r) => r.id === ubicacionId);
   const visibles = recintos.filter((r) => `${r.nombre} ${r.ciudad}`.toLowerCase().includes(busqueda.toLowerCase()));
@@ -68,6 +92,7 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
   const puedeAvanzar = () => {
     if (actual === 'Recinto') return !!catalogo && !sinModelo;
     if (actual === 'Evento') return datos.nombre.trim().length >= 3 && datos.fecha && new Date(datos.fecha) > new Date();
+    if (actual === 'Zonas') return areas.every((a) => areaValida(a, areas));
     if (actual === 'Precios') return localidades.every((l) => Number(precios[l.tribuna]) >= 1000);
     return true;
   };
@@ -78,6 +103,7 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
       const r = await api.crearEvento({
         ubicacionId, nombre: datos.nombre.trim(), descripcion: datos.descripcion.trim() || null, fechaInicio: new Date(datos.fecha).toISOString(), tipo: datos.tipo,
         tarima: esConcierto ? tarima : undefined, sectoresOcultos: esConcierto ? [...ocultos] : [],
+        areas: esConcierto ? areas.map((a) => ({ ...a, nombre: a.nombre.trim() })) : undefined,
         precios: localidades.map((l) => ({ tribuna: l.tribuna, precio: Number(precios[l.tribuna]) })),
       }, clave);
       onCreado(r.id);
@@ -168,6 +194,28 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
           </>
         )}
 
+        {actual === 'Zonas' && (
+          <>
+            <p className="text-xs text-slate-400">Dibuja zonas de cancha (de pie o con sillas numeradas) y palcos. Arrástralos en la planta o tócalos en la vista 3D. Es opcional.</p>
+            <MapaPlanta catalogo={catalogo} tarima={tarima} ocultos={ocultos} areas={areas} areaSel={selArea} onArea={setSelArea} onAreaMover={(i, x, z) => cambiar(i, { x, z })} />
+            <div className="flex flex-wrap gap-1">
+              {Object.entries(NUEVA).map(([tipo, v]) => <button key={tipo} type="button" onClick={() => agregar(tipo)} className="rounded-md bg-emerald-500/20 px-2.5 py-1 text-xs text-emerald-200 hover:bg-emerald-500/30">+ {v.etiqueta}</button>)}
+            </div>
+            <ul className="space-y-1">
+              {areas.map((a, i) => (
+                <li key={i} className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 ${i === selArea ? 'border-emerald-400 bg-emerald-500/10' : 'border-white/10 bg-white/5'}`}>
+                  <span className="h-3 w-3 rounded-sm" style={{ background: a.color }} />
+                  <button type="button" className="flex-1 text-left" onClick={() => setSelArea(i)}>{a.nombre} <span className="text-xs text-slate-400">· {capacidadDe(a)} puestos · {cop(Number(a.precio) || 0)}</span></button>
+                  {!areaValida(a, areas) && <span className="text-xs text-amber-300">revisar</span>}
+                  <button type="button" aria-label={`Quitar ${a.nombre}`} onClick={() => quitar(i)} className="text-slate-400 hover:text-red-300">✕</button>
+                </li>
+              ))}
+              {!areas.length && <li className="text-xs text-slate-500">Sin zonas ni palcos: toda la cancha queda libre.</li>}
+            </ul>
+            {areas[selArea] && <EditorArea a={areas[selArea]} onChange={(patch) => cambiar(selArea, patch)} />}
+          </>
+        )}
+
         {actual === 'Precios' && (
           <>
             <p className="text-xs text-slate-400">Precio por puesto en cada localidad. Parte de la tarifa base del recinto.</p>
@@ -195,7 +243,8 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
               <dt className="text-slate-400">Evento</dt><dd>{datos.nombre} ({esConcierto ? 'concierto' : 'fútbol'})</dd>
               <dt className="text-slate-400">Fecha</dt><dd>{datos.fecha && new Date(datos.fecha).toLocaleString('es-CO', { dateStyle: 'full', timeStyle: 'short' })}</dd>
               {esConcierto && <><dt className="text-slate-400">Tarima</dt><dd>{tarima.ancho}×{tarima.fondo}×{tarima.alto} m en ({tarima.x}, {tarima.z})</dd></>}
-              <dt className="text-slate-400">Aforo</dt><dd>{vendible.toLocaleString('es-CO')} puestos a la venta</dd>
+              {areas.length > 0 && <><dt className="text-slate-400">Zonas y palcos</dt><dd>{areas.length} ({aforoAreas.toLocaleString('es-CO')} puestos)</dd></>}
+              <dt className="text-slate-400">Aforo</dt><dd>{(vendible + aforoAreas).toLocaleString('es-CO')} puestos a la venta</dd>
               <dt className="text-slate-400">Ingreso pot.</dt><dd>{cop(ingreso)}</dd>
             </dl>
             {error && <p role="alert" className="rounded-lg bg-red-500/15 p-3 text-sm text-red-300">{error}</p>}
@@ -211,5 +260,33 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
           : <button type="button" disabled={enviando} onClick={crear} className="rounded-lg bg-emerald-500 px-5 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-60">{enviando ? 'Creando…' : 'Crear evento'}</button>}
       </footer>
     </section>
+  );
+}
+
+function Campo({ etiqueta, valor, onChange, min, max, step = 1, tipo = 'number' }) {
+  return (
+    <label className="block"><span className={etiqueta_}>{etiqueta}</span>
+      <input type={tipo} className={campo} min={min} max={max} step={step} value={valor ?? ''} onChange={(e) => onChange(tipo === 'number' ? (e.target.value === '' ? '' : Number(e.target.value)) : e.target.value)} /></label>
+  );
+}
+const etiqueta_ = etiqueta;
+
+/** Propiedades de la zona o palco seleccionado. */
+function EditorArea({ a, onChange }) {
+  return (
+    <div className="grid grid-cols-3 gap-2 rounded-xl border border-white/10 bg-white/5 p-3">
+      <div className="col-span-2"><Campo etiqueta="Nombre" tipo="text" valor={a.nombre} onChange={(v) => onChange({ nombre: v })} /></div>
+      <label className="block"><span className={etiqueta_}>Color</span><input type="color" value={a.color} onChange={(e) => onChange({ color: e.target.value })} className="h-9 w-full rounded-lg border border-white/10 bg-slate-800" /></label>
+      <Campo etiqueta="Precio" valor={a.precio} min={1000} step={1000} onChange={(v) => onChange({ precio: v })} />
+      {a.tipo === 'ZONA_NUMERADA'
+        ? <><Campo etiqueta="Filas" valor={a.filas} min={1} max={26} onChange={(v) => onChange({ filas: v })} /><Campo etiqueta="Sillas por fila" valor={a.columnas} min={1} max={60} onChange={(v) => onChange({ columnas: v })} /></>
+        : <Campo etiqueta={a.tipo === 'PALCO' ? 'Puestos (2–10)' : 'Aforo'} valor={a.capacidad} min={a.tipo === 'PALCO' ? 2 : 1} max={a.tipo === 'PALCO' ? 10 : 20000} onChange={(v) => onChange({ capacidad: v })} />}
+      {a.tipo === 'PALCO' && <Campo etiqueta="Alto (m)" valor={a.alto} min={1} max={12} step={0.5} onChange={(v) => onChange({ alto: v })} />}
+      <Campo etiqueta="Ancho (m)" valor={a.ancho} min={2} max={200} onChange={(v) => onChange({ ancho: v })} />
+      <Campo etiqueta="Fondo (m)" valor={a.fondo} min={2} max={200} onChange={(v) => onChange({ fondo: v })} />
+      <Campo etiqueta="Giro (°)" valor={Math.round(((a.giro || 0) * 180) / Math.PI)} min={-360} max={360} step={5} onChange={(v) => onChange({ giro: ((Number(v) || 0) * Math.PI) / 180 })} />
+      <Campo etiqueta="X" valor={a.x} step={0.5} onChange={(v) => onChange({ x: v })} />
+      <Campo etiqueta="Z" valor={a.z} step={0.5} onChange={(v) => onChange({ z: v })} />
+    </div>
   );
 }

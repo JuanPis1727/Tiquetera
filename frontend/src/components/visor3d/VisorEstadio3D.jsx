@@ -4,6 +4,7 @@ import { CameraControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import AreasEvento from './AreasEvento.jsx';
 import { ALTURA_CENTRO_SILLA, ALTURA_OJOS_SENTADO, COLOR, E } from '../../lib/estados.js';
 
 const VISTA_GENERAL = { pos: [170, 130, 190], mira: [0, 0, 0] };
@@ -24,13 +25,15 @@ const tmp = new THREE.Object3D();
 const color = new THREE.Color();
 
 /** Escena 3D: estadio (.glb), sillas instanciadas, sectores interactivos, tarima y cámara. */
-const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias, modoColor, filtro, destacados, nivel, onNivel, onSector, onHoverSector, onSeat }) => {
+const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias, modoColor, filtro, destacados, nivel, onNivel, onSector, onHoverSector, onSeat, onArea, areaSel }) => {
   const { scene } = useLoader(GLTFLoader, glbUrl, (loader) => loader.setMeshoptDecoder(MeshoptDecoder));
   ajustarCancha(scene, catalogo.recinto.escalaCancha);
   const { gl, camera, raycaster } = useThree();
   const controlsRef = useRef(null);
   const conRef = useRef(null);
   const sinRef = useRef(null);
+  const areasRef = useRef(null);
+  const areas = disp.areas ?? [];
 
   const a = catalogo.asientos;
   const n = a.id.length;
@@ -161,6 +164,7 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
       let r = 0; idxs.forEach((i) => { r = Math.max(r, Math.hypot(a.x[i] - centro.x, a.z[i] - centro.z)); });
       onNivel('sector', a.sectorId[idxs[0]]); volarA(centro, 14 + r * 2, 7);
     },
+    punto(x, z) { onNivel('sector', null); volarA(new THREE.Vector3(x, 1, z), 34, 24); },
     async puesto(idx) {
       const c = controlsRef.current; if (!c) return;
       soltarLimites(); c.minDistance = 0.01; c.maxDistance = 60;
@@ -200,6 +204,14 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
     const up = (ev) => {
       if (!desde || Math.hypot(ev.clientX - desde.x, ev.clientY - desde.y) > LIBRE_RADIO_CLICK) return;
       apuntar(ev);
+      if (areasRef.current) { // zonas de cancha y palcos: se pueden tocar desde cualquier nivel
+        const h = raycaster.intersectObject(areasRef.current, true).find((x) => x.object.userData.areaIdx !== undefined);
+        if (h) {
+          const u = h.object.userData;
+          if (u.sillas && h.instanceId !== undefined && onSeat) onSeat(u.inicio + h.instanceId); else onArea?.(u.areaIdx);
+          return;
+        }
+      }
       if (nivel !== 'general') {
         const hits = raycaster.intersectObjects([conRef.current, sinRef.current].filter(Boolean), false);
         for (const h of hits) {
@@ -231,7 +243,7 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
       el.removeEventListener('pointerdown', down); el.removeEventListener('pointerup', up);
       el.removeEventListener('pointermove', move); el.removeEventListener('pointerleave', salir);
     };
-  }, [gl, camera, raycaster, sectores, grupos, estado, nivel, onSeat, onSector, onHoverSector]);
+  }, [gl, camera, raycaster, sectores, grupos, estado, nivel, onSeat, onArea, onSector, onHoverSector, n]);
 
   // ── Liberación de memoria WebGL al desmontar ──────────────────────────────────────────────────
   // El modelo (scene) pertenece a la caché de useLoader y se comparte entre montajes: no se libera aquí
@@ -251,6 +263,7 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
       <primitive object={scene} />
       {maestras.con && <instancedMesh key={`con-${n}-${maestras.con.uuid}`} ref={conRef} args={[maestras.con.geometry, material, grupos.con.length]} frustumCulled={false} />}
       {maestras.sin && <instancedMesh key={`sin-${n}-${maestras.sin.uuid}`} ref={sinRef} args={[maestras.sin.geometry, material, grupos.sin.length]} frustumCulled={false} />}
+      {areas.length > 0 && <AreasEvento grupoRef={areasRef} areas={areas} desde={n} estado={estado} version={version} mias={mias} seleccionada={areaSel} />}
       {t && (
         <mesh position={[t.x, t.y + t.alto / 2, t.z]} rotation={[0, t.giro || 0, 0]}>
           <boxGeometry args={[t.ancho, t.alto, t.fondo]} />

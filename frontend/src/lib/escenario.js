@@ -71,12 +71,15 @@ export function sugerirOcultos(catalogo, t, { incluirAltas = false } = {}) {
 }
 
 /** `disp` sintético para previsualizar un evento que aún no existe (todo disponible salvo lo oculto). */
-export function dispBorrador(tarima, ocultos) {
+export const capacidadDe = (a) => (a.tipo === 'ZONA_NUMERADA' ? (Number(a.filas) || 0) * (Number(a.columnas) || 0) : Number(a.capacidad) || 0);
+
+export function dispBorrador(tarima, ocultos, areas = []) {
   return {
     evento: { id: 0, nombre: 'Borrador', tipoEscenario: tarima ? 'PERSONALIZADO' : 'FUTBOL_360' },
     target: tarima ? [tarima.x, tarima.alto + ALTO_PUNTO_DE_MIRA, tarima.z] : [0, 1, 0],
     tarima: tarima ? { x: tarima.x, y: 0, z: tarima.z, ancho: tarima.ancho, fondo: tarima.fondo, alto: tarima.alto, giro: tarima.giro } : null,
     sectoresOcultos: [...ocultos].sort((a, b) => a - b),
+    areas: areas.map((a) => ({ ...a, capacidad: capacidadDe(a), inventarioId: [] })),
     secciones: [], inventarioId: [], noDisponibles: { reservado: [], vendido: [], bloqueado: [] }, misReservas: [],
   };
 }

@@ -60,13 +60,27 @@ async function infoEvento(eventoId) {
   return ev;
 }
 
+// Zonas de cancha y palcos del evento (geometría + ids de inventario de cada unidad, en orden fila/número).
+async function areasDeEvento(eventoId) {
+  const areas = await sel(`SELECT id, tipo, nombre, x, z, giro, ancho, fondo, alto, color, precio, capacidad, filas, columnas
+                              FROM dbo.EventoArea WHERE eventoId = :id ORDER BY id`, { id: eventoId });
+  if (!areas.length) return [];
+  const unidades = await sel(`SELECT s.AreaId AS areaId, i.id, i.fila, i.numero FROM dbo.InventarioAsientos i JOIN dbo.Secciones s ON s.id = i.seccionId
+                                WHERE i.eventoId = :id AND s.AreaId IS NOT NULL ORDER BY s.AreaId, i.fila, i.numero`, { id: eventoId });
+  const porArea = new Map();
+  for (const u of unidades) { if (!porArea.has(u.areaId)) porArea.set(u.areaId, []); porArea.get(u.areaId).push(u); }
+  return areas.map((a) => ({ ...a, precio: Number(a.precio), inventarioId: (porArea.get(a.id) || []).map((u) => u.id),
+    ...(a.tipo === 'ZONA_NUMERADA' ? { etiquetas: (porArea.get(a.id) || []).map((u) => u.fila + u.numero) } : {}) }));
+}
+
 // Parte estática de una fecha: precios por sección y mapa catálogo→inventario.
 async function estaticoEvento(eventoId) {
   const hit = cacheEvento.get(eventoId);
   if (hit) return hit;
   const ev = await infoEvento(eventoId);
   const cat = await catalogoDeRecinto(ev.ubicacionId);
-  const secciones = await sel('SELECT id, SectorRecintoId, precio FROM dbo.Secciones WHERE eventoId = :id ORDER BY id', { id: eventoId });
+  const secciones = await sel('SELECT id, SectorRecintoId, precio FROM dbo.Secciones WHERE eventoId = :id AND AreaId IS NULL ORDER BY id', { id: eventoId });
+  const areas = await areasDeEvento(eventoId);
   const inv = await sel('SELECT id, catalogoAsientoId, seccionId FROM dbo.InventarioAsientos WHERE eventoId = :id', { id: eventoId });
   const porCatalogo = new Map(inv.map((r) => [r.catalogoAsientoId, r]));
   const inventarioId = cat.datos.asientos.id.map((cid) => porCatalogo.get(cid)?.id ?? 0); // alineado con el catálogo
@@ -82,6 +96,7 @@ async function estaticoEvento(eventoId) {
     tarima: escenario ? escenario.tarima : null,
     secciones: secciones.map((s) => ({ id: s.id, sectorId: s.SectorRecintoId, precio: Number(s.precio) })),
     inventarioId,
+    areas,
   };
   const entrada = { datos, seccionId, head: null, headGz: null };
   cacheEvento.set(eventoId, entrada);

@@ -25,6 +25,7 @@ export function useEstadio() {
   const [invToIdx] = useState(() => ({ current: new Map() }));
   const [miasRef] = useState(() => ({ current: mias }));
   const [eventoRef] = useState(() => ({ current: null }));
+  const [extras] = useState(() => ({ current: { n: 0, info: [] } })); // unidades de zonas y palcos (índices desde n)
   useEffect(() => { miasRef.current = mias; }, [mias, miasRef]);
   useEffect(() => { eventoRef.current = eventoId; }, [eventoId, eventoRef]);
 
@@ -78,9 +79,16 @@ export function useEstadio() {
   const cargarDisponibilidad = useCallback(async (id, cat) => {
     const d = await api.disponibilidad(id);
     const n = cat.asientos.id.length;
-    const estado = new Uint8Array(n);
     const mapa = new Map();
     d.inventarioId.forEach((inv, i) => mapa.set(inv, i));
+    // Zonas de cancha y palcos del evento: sus unidades siguen a las sillas del catálogo en los mismos arreglos
+    const info = [];
+    (d.areas ?? []).forEach((a, ai) => a.inventarioId.forEach((inv, u) => {
+      mapa.set(inv, n + info.length);
+      info.push({ area: ai, nombre: a.nombre, tipo: a.tipo, inv, etiqueta: a.etiquetas?.[u] ?? (a.tipo === 'PALCO' ? `Puesto ${u + 1}` : `Entrada ${u + 1}`) });
+    }));
+    extras.current = { n, info };
+    const estado = new Uint8Array(n + info.length);
     for (const [nombre, ids] of Object.entries(d.noDisponibles)) for (const inv of ids) { const i = mapa.get(inv); if (i !== undefined) estado[i] = CODIGO[nombre]; }
     const ocultos = new Set(d.sectoresOcultos);
     for (let i = 0; i < n; i++) if (ocultos.has(cat.asientos.sectorId[i])) estado[i] = E.OCULTO;
@@ -91,7 +99,7 @@ export function useEstadio() {
     setMias(nuevas);
     setDisp(d);
     bump();
-  }, [bump, estadoRef, invToIdx]);
+  }, [bump, estadoRef, invToIdx, extras]);
 
   useEffect(() => {
     if (!catalogo || eventoId == null) return;
@@ -131,8 +139,13 @@ export function useEstadio() {
   const precio = useMemo(() => {
     if (!catalogo || !disp) return null;
     const porSector = new Map(disp.secciones.map((s) => [s.sectorId, s.precio]));
-    return Float32Array.from(catalogo.asientos.sectorId, (sid) => porSector.get(sid) ?? 0);
-  }, [catalogo, disp]);
+    const n = catalogo.asientos.sectorId.length;
+    const out = new Float32Array(n + (extras.current.info.length));
+    for (let i = 0; i < n; i++) out[i] = porSector.get(catalogo.asientos.sectorId[i]) ?? 0;
+    let k = n;
+    for (const a of disp.areas ?? []) for (let u = 0; u < a.inventarioId.length; u++) out[k++] = a.precio;
+    return out;
+  }, [catalogo, disp, extras]);
 
   const resumenSectores = useMemo(() => {
     if (!catalogo || !estadoRef.current) return new Map();
@@ -149,27 +162,32 @@ export function useEstadio() {
   }, [catalogo, precio, version]);
 
   // 4) Acciones del usuario
-  const seleccionar = useCallback(async (idx) => {
-    if (miasRef.current.size >= MAX_ASIENTOS) return avisar(`Máximo ${MAX_ASIENTOS} puestos por compra`);
+  // Id de inventario de un índice (sillas del catálogo o unidades de zonas/palcos)
+  const invDe = useCallback((idx) => (idx < extras.current.n ? disp.inventarioId[idx] : extras.current.info[idx - extras.current.n].inv), [disp, extras]);
+
+  const reservar = useCallback(async (idxs) => {
+    if (!idxs.length) return;
+    if (miasRef.current.size + idxs.length > MAX_ASIENTOS) return avisar(`Máximo ${MAX_ASIENTOS} puestos por compra`);
     try {
-      const r = await api.reservar(eventoId, [disp.inventarioId[idx]]);
-      setMias((m) => new Map(m).set(idx, r.expiraEn));
-      estadoRef.current[idx] = E.RESERVADO;
+      const r = await api.reservar(eventoId, idxs.map(invDe));
+      setMias((m) => { const nm = new Map(m); idxs.forEach((i) => nm.set(i, r.expiraEn)); return nm; });
+      idxs.forEach((i) => { estadoRef.current[i] = E.RESERVADO; });
       bump();
     } catch (e) {
       avisar(e.status === 409 ? 'Ese puesto acaba de ser tomado por otra persona.' : e.message);
       cargarDisponibilidad(eventoId, catalogo).catch(() => {});
     }
-  }, [eventoId, disp, catalogo, bump, avisar, cargarDisponibilidad, estadoRef, miasRef]);
+  }, [eventoId, catalogo, invDe, bump, avisar, cargarDisponibilidad, estadoRef, miasRef]);
+  const seleccionar = useCallback((idx) => reservar([idx]), [reservar]);
 
   const liberar = useCallback(async (idx) => {
     try {
-      await api.liberar(eventoId, [disp.inventarioId[idx]]);
+      await api.liberar(eventoId, [invDe(idx)]);
       setMias((m) => { const n = new Map(m); n.delete(idx); return n; });
       estadoRef.current[idx] = E.LIBRE;
       bump();
     } catch (e) { avisar(e.message); }
-  }, [eventoId, disp, bump, avisar, estadoRef]);
+  }, [eventoId, invDe, bump, avisar, estadoRef]);
 
   const comprar = useCallback(async (cliente) => {
     const r = await api.comprar(eventoId, cliente);
@@ -187,6 +205,6 @@ export function useEstadio() {
 
   return {
     recintos, ubicacionId, setUbicacionId, sinModelo, recargarFechas, fechas, eventoId, setEventoId, catalogo, disp, precio, estado: estadoRef, version, cargando, error, aviso,
-    mias, resumenSectores, seleccionar, liberar, comprar, compra, limpiarCompra: () => setCompra(null), vencida, invToIdx,
+    mias, resumenSectores, seleccionar, reservar, liberar, extras, comprar, compra, limpiarCompra: () => setCompra(null), vencida, invToIdx,
   };
 }

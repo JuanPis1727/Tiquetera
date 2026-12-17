@@ -3,6 +3,7 @@ import VisorEstadio3D from './components/visor3d/VisorEstadio3D.jsx';
 import BarraSuperior from './components/hud/BarraSuperior.jsx';
 import ResumenCompra from './components/hud/ResumenCompra.jsx';
 import ChatConcierge from './components/hud/ChatConcierge.jsx';
+import PanelArea from './components/hud/PanelArea.jsx';
 import { useEstadio } from './hooks/useEstadio.js';
 import { cop, E, nombreTribuna } from './lib/estados.js';
 
@@ -18,6 +19,7 @@ export default function App() {
   const [hover, setHover] = useState(null);            // { sectorId, x, y }
   const [filtro, setFiltro] = useState({ tribuna: null, precioMax: null });
   const [destacados, setDestacados] = useState(VACIO); // puestos recomendados por el asistente
+  const [areaSel, setAreaSel] = useState(null);        // zona de cancha o palco abierto
 
   const cambiarNivel = useCallback((n, sectorId) => {
     setNivel(n); setSectorActual(sectorId);
@@ -25,9 +27,18 @@ export default function App() {
   }, []);
 
   const alSector = useCallback((sectorId) => visor.current?.sector(sectorId), []);
+  const { seleccionar, liberar, extras } = d;
   const alPuesto = useCallback((idx) => {
+    if (idx >= extras.current.n) { // silla de una zona numerada: un toque la selecciona o la quita
+      if (mias.has(idx)) liberar(idx); else if (estado.current?.[idx] === E.LIBRE) seleccionar(idx);
+      return;
+    }
     if (estado.current?.[idx] === E.LIBRE || mias.has(idx)) { setPuesto(idx); visor.current?.puesto(idx); }
-  }, [estado, mias]);
+  }, [estado, mias, extras, seleccionar, liberar]);
+  const alArea = useCallback((ai) => {
+    const ar = d.disp?.areas?.[ai]; if (!ar) return;
+    setAreaSel(ai); setPuesto(null); visor.current?.punto(ar.x, ar.z);
+  }, [d.disp]);
 
   const tribunas = useMemo(() => (d.catalogo ? [...new Set(d.catalogo.sectores.map((s) => s.tribuna))] : []), [d.catalogo]);
   const sectorPorId = useMemo(() => new Map((d.catalogo?.sectores ?? []).map((s) => [s.id, s])), [d.catalogo]);
@@ -51,6 +62,13 @@ export default function App() {
   const esMio = seleccionado && d.mias.has(puesto);
   const a = d.catalogo?.asientos;
   const recinto = d.recintos.find((r) => r.id === d.ubicacionId);
+  const areas = d.disp?.areas ?? [];
+  const areaActual = areaSel != null ? areas[areaSel] : null;
+  const nCat = a ? a.id.length : 0;
+  const inicioArea = areaActual ? nCat + areas.slice(0, areaSel).reduce((t, x) => t + x.capacidad, 0) : 0;
+  const unidadesArea = areaActual ? Array.from({ length: areaActual.capacidad }, (_, u) => inicioArea + u) : [];
+  const libresArea = unidadesArea.filter((i) => estado.current?.[i] === E.LIBRE && !mias.has(i));
+  const miosArea = unidadesArea.filter((i) => mias.has(i));
   const mensaje = !vista && (d.sinModelo
     ? [`«${recinto?.nombre}» aún no tiene modelo 3D`, 'Se agrega con el importador de recintos. Mientras tanto elige otro recinto.']
     : d.catalogo && !d.fechas.length 
@@ -67,7 +85,7 @@ export default function App() {
             glbUrl={d.catalogo.recinto.modeloGlbUrl}
             catalogo={d.catalogo} disp={vista.disp} estado={vista.estado} version={vista.version} precio={vista.precio}
             mias={d.mias} modoColor="real" filtro={filtro} destacados={destacados} nivel={nivel}
-            onNivel={cambiarNivel} onSector={alSector} onHoverSector={setHover} onSeat={alPuesto}
+            onNivel={cambiarNivel} onSector={alSector} onHoverSector={setHover} onSeat={alPuesto} onArea={alArea} areaSel={areaSel}
           />
         ) : (
           <div className="grid h-full place-items-center p-6 text-center"><div><h1 className="text-xl font-semibold">{mensaje[0]}</h1><p className="mt-2 text-slate-400">{mensaje[1]}</p></div></div>
@@ -77,12 +95,12 @@ export default function App() {
       <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <BarraSuperior recintos={d.recintos} ubicacionId={d.ubicacionId} onUbicacion={(id) => { setNivel("general"); setPuesto(null); d.setUbicacionId(id); }}
-            fechas={d.fechas} eventoId={d.eventoId} onFecha={d.setEventoId} nivel={nivel}
+            fechas={d.fechas} eventoId={d.eventoId} onFecha={(id) => { setAreaSel(null); d.setEventoId(id); }} nivel={nivel}
             onGeneral={() => { setDestacados(VACIO); visor.current?.general(); }}
             onSector={() => sectorActual != null && visor.current?.sector(sectorActual)}
             tribunas={tribunas} filtro={filtro} onFiltro={setFiltro} cargando={d.cargando} />
           {d.catalogo && d.disp && (
-            <ResumenCompra catalogo={d.catalogo} precio={d.precio} mias={d.mias} onQuitar={d.liberar} onVolar={alPuesto}
+            <ResumenCompra extras={d.extras} catalogo={d.catalogo} precio={d.precio} mias={d.mias} onQuitar={d.liberar} onVolar={(i) => (i < nCat ? alPuesto(i) : alArea(d.extras.current.info[i - nCat].area))}
               onVence={d.vencida} onComprar={d.comprar} compra={d.compra} onCerrarCompra={d.limpiarCompra} />
           )}
         </div>
@@ -100,6 +118,9 @@ export default function App() {
                   {esMio ? 'Quitar de mi selección' : 'Seleccionar este puesto'}
                 </button>
               </div>
+            ) : areaActual ? (
+              <PanelArea key={`${d.eventoId}-${areaSel}`} area={areaActual} libres={libresArea} mios={miosArea} maxPorCompra={10 - d.mias.size}
+                onReservar={d.reservar} onQuitar={(ids) => ids.forEach((i) => d.liberar(i))} onCerrar={() => setAreaSel(null)} />
             ) : <div />}
             {d.disp && <ChatConcierge eventoId={d.eventoId} camara={{ nivel, sectorId: sectorActual, asientoId: seleccionado ? d.disp.inventarioId[puesto] : null }} onAcciones={alAcciones} />}
           </div>

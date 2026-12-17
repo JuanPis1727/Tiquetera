@@ -43,7 +43,68 @@ function validarTarima(t) {
   };
 }
 
-async function crearEvento({ ubicacionId, nombre, descripcion, fechaInicio, tipo, tarima, sectoresOcultos = [], precios = [] }) {
+const TIPOS_AREA = ['ZONA_GENERAL', 'ZONA_NUMERADA', 'PALCO'];
+const MAX_AREAS = 30, MAX_AFORO_ZONA = 20_000, MAX_PUESTOS_PALCO = 10;
+
+// Zonas de cancha y palcos que coloca el organizador (solo conciertos).
+function validarAreas(areas) {
+  if (!Array.isArray(areas)) throw new ErrorHttp(400, 'areas debe ser un arreglo');
+  if (areas.length > MAX_AREAS) throw new ErrorHttp(400, `Máximo ${MAX_AREAS} áreas por evento`);
+  const nombres = new Set();
+  return areas.map((a, i) => {
+    const rotulo = `áreas[${i}]`;
+    if (!a || !TIPOS_AREA.includes(a.tipo)) throw new ErrorHttp(400, `${rotulo}.tipo inválido`);
+    const nombre = String(a.nombre ?? '').trim();
+    if (nombre.length < 2 || nombre.length > 60) throw new ErrorHttp(400, `${rotulo}.nombre debe tener de 2 a 60 caracteres`);
+    if (nombres.has(nombre.toLowerCase())) throw new ErrorHttp(400, `Nombre de área repetido: ${nombre}`);
+    nombres.add(nombre.toLowerCase());
+    const n = (v, min, max, campo) => {
+      const x = Number(v);
+      if (!Number.isFinite(x) || x < min || x > max) throw new ErrorHttp(400, `${nombre}: ${campo} fuera de rango (${min} a ${max})`);
+      return x;
+    };
+    const ent = (v, min, max, campo) => { const x = n(v, min, max, campo); if (!Number.isInteger(x)) throw new ErrorHttp(400, `${nombre}: ${campo} debe ser entero`); return x; };
+    const color = a.color ?? '#22c55e';
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) throw new ErrorHttp(400, `${nombre}: color inválido`);
+    const r = {
+      tipo: a.tipo, nombre, color, x: n(a.x, -200, 200, 'x'), z: n(a.z, -200, 200, 'z'), giro: n(a.giro ?? 0, -Math.PI * 2, Math.PI * 2, 'giro'),
+      ancho: n(a.ancho, 2, 200, 'ancho'), fondo: n(a.fondo, 2, 200, 'fondo'), alto: 0, precio: n(a.precio, PRECIO_MIN, PRECIO_MAX, 'precio'),
+      capacidad: 0, filas: null, columnas: null,
+    };
+    if (a.tipo === 'ZONA_GENERAL') r.capacidad = ent(a.capacidad, 1, MAX_AFORO_ZONA, 'capacidad');
+    else if (a.tipo === 'ZONA_NUMERADA') {
+      r.filas = ent(a.filas, 1, 26, 'filas'); r.columnas = ent(a.columnas, 1, 60, 'columnas'); r.capacidad = r.filas * r.columnas;
+    } else { r.capacidad = ent(a.capacidad, 2, MAX_PUESTOS_PALCO, 'capacidad'); r.alto = n(a.alto ?? 3, 1, 12, 'alto'); }
+    return r;
+  });
+}
+
+// Crea EventoArea + Sección propia + una fila de inventario por unidad vendible (todo en una transacción).
+async function insertarAreas(eventoId, areas) {
+  let unidades = 0;
+  await sequelize.transaction(async (t) => {
+    for (const a of areas) {
+      const [{ id: areaId }] = await sel(
+        `INSERT INTO dbo.EventoArea (eventoId, tipo, nombre, x, z, giro, ancho, fondo, alto, color, precio, capacidad, filas, columnas)
+         OUTPUT INSERTED.id AS id VALUES (:e, :tipo, :nombre, :x, :z, :giro, :ancho, :fondo, :alto, :color, :precio, :capacidad, :filas, :columnas)`, { e: eventoId, ...a }, t);
+      const [{ id: seccionId }] = await sel(
+        `INSERT INTO dbo.Secciones (eventoId, nombre, precio, capacidad, AreaId) OUTPUT INSERTED.id AS id VALUES (:e, :nombre, :precio, :cap, :area)`,
+        { e: eventoId, nombre: a.nombre, precio: a.precio, cap: a.capacidad, area: areaId }, t);
+      // Unidades 1..capacidad generadas por conjuntos (una sola sentencia, aunque sean miles)
+      const fila = a.tipo === 'ZONA_NUMERADA' ? 'CHAR(65 + (n.k - 1) / :cols)' : (a.tipo === 'PALCO' ? "'P'" : "'GA'");
+      const numero = a.tipo === 'ZONA_NUMERADA' ? '((n.k - 1) % :cols) + 1' : 'n.k';
+      await run(
+        `INSERT INTO dbo.InventarioAsientos (seccionId, eventoId, fila, numero, estado, catalogoAsientoId, Precio)
+         SELECT :sec, :e, ${fila}, ${numero}, 'disponible', NULL, :precio
+           FROM (SELECT TOP (:cap) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_objects x CROSS JOIN sys.all_objects y) n`,
+        { sec: seccionId, e: eventoId, precio: a.precio, cap: a.capacidad, cols: a.columnas || 1 }, t);
+      unidades += a.capacidad;
+    }
+  });
+  return unidades;
+}
+
+async function crearEvento({ ubicacionId, nombre, descripcion, fechaInicio, tipo, tarima, sectoresOcultos = [], precios = [], areas = [] }) {
   const [rec] = await sel('SELECT id, nombre, Tiene3D FROM dbo.UbicacionesEvento WHERE id = :id', { id: ubicacionId });
   if (!rec) throw new ErrorHttp(404, 'Recinto no encontrado');
   if (!rec.Tiene3D) throw new ErrorHttp(409, `El recinto «${rec.nombre}» aún no tiene modelo 3D: no se pueden crear eventos en él`);
@@ -74,9 +135,12 @@ async function crearEvento({ ubicacionId, nombre, descripcion, fechaInicio, tipo
     tar = validarTarima(tarima);
     tipoEscenario = 'PERSONALIZADO';
   } else {
+    if (areas.length) throw new ErrorHttp(400, 'Las zonas de cancha y los palcos solo aplican a conciertos');
     const [f] = await sel("SELECT 1 AS ok FROM dbo.EscenarioRecinto WHERE ubicacionId = :u AND TipoEscenario = 'FUTBOL_360'", { u: ubicacionId });
     if (!f) throw new ErrorHttp(409, 'El recinto no tiene escenario de fútbol configurado');
   }
+
+  const areasOk = validarAreas(areas);
 
   const eventoId = await sequelize.transaction(async (t) => {
     const [{ id }] = await sel(
@@ -95,8 +159,9 @@ async function crearEvento({ ubicacionId, nombre, descripcion, fechaInicio, tipo
 
   try {
     const [r] = await sel('EXEC dbo.sp_InicializarInventarioEvento @EventoId = :e, @PreciosJson = :p', { e: eventoId, p: JSON.stringify(precios.map((p) => ({ tribuna: p.tribuna, precio: Number(p.precio) }))) });
+    const unidades = areasOk.length ? await insertarAreas(eventoId, areasOk) : 0;
     eventosService.invalidarCache(eventoId);
-    return { id: eventoId, nombre, tipoEscenario, asientos: r.asientos, ocultos: r.ocultos, ms: r.ms };
+    return { id: eventoId, nombre, tipoEscenario, asientos: r.asientos, ocultos: r.ocultos, areas: areasOk.length, unidades, ms: r.ms };
   } catch (e) {
     await borrarEvento(eventoId).catch(() => {});
     throw e;
@@ -107,6 +172,7 @@ async function borrarEvento(eventoId) {
   await sequelize.transaction(async (t) => {
     await run('DELETE FROM dbo.InventarioAsientos WHERE eventoId = :e', { e: eventoId }, t);
     await run('DELETE FROM dbo.Secciones WHERE eventoId = :e', { e: eventoId }, t);
+    await run('DELETE FROM dbo.EventoArea WHERE eventoId = :e', { e: eventoId }, t);
     await run('DELETE FROM dbo.EventoSectorOculto WHERE eventoId = :e', { e: eventoId }, t);
     await run('DELETE FROM dbo.EventoEscenario WHERE eventoId = :e', { e: eventoId }, t);
     await run('DELETE FROM dbo.Eventos WHERE id = :e', { e: eventoId }, t);

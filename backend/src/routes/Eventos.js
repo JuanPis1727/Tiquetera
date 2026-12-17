@@ -24,6 +24,7 @@ router.post('/', soloAdmin,
   body('precios').isArray({ min: 1, max: 50 }),
   body('precios.*.tribuna').isString().trim().isLength({ min: 1, max: 80 }),
   body('precios.*.precio').isFloat({ min: 1 }).toFloat(),
+  body('areas').optional().isArray({ max: 30 }),
   validar, c.crearEvento);
 
 router.delete('/:eventoId', soloAdmin, idEvento, validar, c.eliminarEvento);

@@ -3,7 +3,7 @@ import VisorEstadio3D from '../components/visor3d/VisorEstadio3D.jsx';
 import AsistenteEvento from '../components/evento/AsistenteEvento.jsx';
 import { useEstadio } from '../hooks/useEstadio.js';
 import { useDebounced } from '../lib/useDebounced.js';
-import { dispBorrador } from '../lib/escenario.js';
+import { capacidadDe, dispBorrador } from '../lib/escenario.js';
 import { E } from '../lib/estados.js';
 
 const NADA = new Map();
@@ -16,15 +16,19 @@ export default function CreadorEvento({ clave, onCerrar, onCreado }) {
   const visor = useRef(null);
   const [nivel, setNivel] = useState('general');
   const [borrador, setBorrador] = useState(null);
+  const cambiarArea = useRef(null); // el asistente registra aquí cómo seleccionar un área al tocarla en 3D
   const lento = useDebounced(borrador, 150); // no recolocar 45.000 sillas en cada fotograma de un arrastre
 
   const vista = useMemo(() => {
     if (!lento || !d.catalogo) return null;
     const sectorId = d.catalogo.asientos.sectorId;
-    const est = new Uint8Array(sectorId.length);
+    const areas = lento.areas ?? [];
+    const extra = areas.reduce((t, a) => t + capacidadDe(a), 0);
+    const est = new Uint8Array(sectorId.length + extra);
     for (let i = 0; i < sectorId.length; i++) if (lento.ocultos.has(sectorId[i])) est[i] = E.OCULTO;
-    const version = [...lento.ocultos].reduce((h, x) => (h * 31 + x) | 0, 7) + 1;
-    return { disp: dispBorrador(lento.tarima, lento.ocultos), estado: { current: est }, precio: new Float32Array(sectorId.length), version };
+    const firma = JSON.stringify(areas) + [...lento.ocultos].join(',');
+    let version = 7; for (let i = 0; i < firma.length; i++) version = (version * 31 + firma.charCodeAt(i)) | 0;
+    return { disp: dispBorrador(lento.tarima, lento.ocultos, areas), estado: { current: est }, precio: new Float32Array(sectorId.length + extra), version };
   }, [lento, d.catalogo]);
 
   const cambiarNivel = useCallback((n) => setNivel(n), []);
@@ -36,7 +40,7 @@ export default function CreadorEvento({ clave, onCerrar, onCreado }) {
         {vista ? (
           <VisorEstadio3D key={d.ubicacionId} ref={visor} glbUrl={d.catalogo.recinto.modeloGlbUrl} catalogo={d.catalogo}
             disp={vista.disp} estado={vista.estado} version={vista.version} precio={vista.precio} mias={NADA} modoColor="real"
-            filtro={SIN_FILTRO} destacados={SIN_DESTACADOS} nivel={nivel} onNivel={cambiarNivel} onSector={(id) => visor.current?.sector(id)} onHoverSector={() => {}} />
+            filtro={SIN_FILTRO} destacados={SIN_DESTACADOS} nivel={nivel} onNivel={cambiarNivel} onSector={(id) => visor.current?.sector(id)} onHoverSector={() => {}} areaSel={borrador?.areaSel} onArea={(i) => { cambiarArea.current?.(i); }} />
         ) : (
           <div className="grid h-full place-items-center p-6 text-center text-slate-400">
             {d.sinModelo ? 'Este recinto aún no tiene modelo 3D.' : 'Elige un recinto con modelo 3D para ver la vista previa.'}
@@ -45,7 +49,7 @@ export default function CreadorEvento({ clave, onCerrar, onCreado }) {
       </div>
       <div className="pointer-events-none absolute inset-0 flex p-3">
         <AsistenteEvento clave={clave} recintos={d.recintos} ubicacionId={d.ubicacionId} onUbicacion={(id) => { setNivel('general'); d.setUbicacionId(id); }}
-          catalogo={d.catalogo} sinModelo={d.sinModelo} onBorrador={setBorrador} onCerrar={onCerrar} onCreado={onCreado} />
+          catalogo={d.catalogo} sinModelo={d.sinModelo} onBorrador={setBorrador} registrarSeleccion={(f) => { cambiarArea.current = f; }} onCerrar={onCerrar} onCreado={onCreado} />
       </div>
     </div>
   );

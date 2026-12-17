@@ -2,14 +2,17 @@ import { useState } from 'react';
 import { cop, nombreTribuna } from '../../lib/estados.js';
 import Temporizador from './Temporizador.jsx';
 
-export default function ResumenCompra({ catalogo, precio, mias, onQuitar, onVolar, onVence, onComprar, compra, onCerrarCompra }) {
+export default function ResumenCompra({ extras, catalogo, precio, mias, onQuitar, onVolar, onVence, onComprar, compra, onCerrarCompra }) {
   const [modal, setModal] = useState(false);
   const [form, setForm] = useState({ nombre: '', apellido: '', email: '' });
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState(null);
   const a = catalogo.asientos;
   const sectorPorId = new Map(catalogo.sectores.map((s) => [s.id, s]));
-  const items = [...mias.keys()].map((idx) => ({ idx, s: sectorPorId.get(a.sectorId[idx]), fila: a.fila[idx], numero: a.numero[idx], precio: precio[idx] }));
+  const n = a.id.length;
+  const items = [...mias.keys()].map((idx) => (idx < n
+    ? { idx, s: sectorPorId.get(a.sectorId[idx]), fila: a.fila[idx], numero: a.numero[idx], precio: precio[idx] }
+    : { idx, extra: extras.current.info[idx - n], precio: precio[idx] }));
   const total = items.reduce((t, i) => t + i.precio, 0);
 
   const enviar = async (e) => {
@@ -30,8 +33,8 @@ export default function ResumenCompra({ catalogo, precio, mias, onQuitar, onVola
           {items.map((i) => (
             <li key={i.idx} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-3 py-2 text-sm">
               <button type="button" className="text-left hover:text-emerald-300" onClick={() => onVolar(i.idx)}>
-                <div className="font-medium">{nombreTribuna(i.s?.tribuna)} · S{i.s?.numeroSector}</div>
-                <div className="text-xs text-slate-400">Fila {i.fila} · Puesto {i.numero} · {cop(i.precio)}</div>
+                <div className="font-medium">{i.extra ? i.extra.nombre : `${nombreTribuna(i.s?.tribuna)} · S${i.s?.numeroSector}`}</div>
+                <div className="text-xs text-slate-400">{i.extra ? i.extra.etiqueta : `Fila ${i.fila} · Puesto ${i.numero}`} · {cop(i.precio)}</div>
               </button>
               <button type="button" aria-label="Quitar puesto" className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white" onClick={() => onQuitar(i.idx)}>✕</button>
             </li>

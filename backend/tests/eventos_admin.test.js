@@ -139,3 +139,77 @@ test('panel: /eventos/admin/resumen exige clave y trae ocupación por evento', a
   const e = lista[0];
   for (const k of ['id', 'nombre', 'estado', 'recinto', 'ciudad', 'aforo', 'vendidos', 'reservados']) assert.ok(k in e, k);
 });
+
+const area = (extra) => ({ tipo: 'ZONA_GENERAL', nombre: 'General', x: 0, z: 0, ancho: 30, fondo: 20, precio: 90000, capacidad: 500, color: '#ef4444', ...extra });
+
+test('áreas: validaciones de zonas y palcos', async () => {
+  const casos = [
+    [[area({ tipo: 'OTRA' })], /tipo/],
+    [[area({ capacidad: 0 })], /capacidad/],
+    [[area({ capacidad: 50000 })], /capacidad/],
+    [[area({ tipo: 'PALCO', capacidad: 20 })], /capacidad/],
+    [[area({ precio: 10 })], /precio/],
+    [[area({ color: 'rojo' })], /color/],
+    [[area(), area()], /repetido/],
+    [[area({ tipo: 'ZONA_NUMERADA', filas: 30, columnas: 5 })], /filas/],
+  ];
+  for (const [areas, re] of casos) {
+    const r = await post({ ...base(), areas });
+    assert.equal(r.status, 400, JSON.stringify(areas).slice(0, 70));
+    assert.match(JSON.stringify(await r.json()), re);
+  }
+  const f = await post({ ubicacionId: UB, nombre: 'Partido con zonas', fechaInicio: manana(), tipo: 'FUTBOL', precios: [{ tribuna: 'Norte_Alta', precio: 45000 }], areas: [area()] });
+  assert.equal(f.status, 400);
+});
+
+test('áreas: zona general, numerada y palco se crean, se reservan y se liberan como cualquier puesto', async () => {
+  const areas = [
+    area(),
+    area({ tipo: 'ZONA_NUMERADA', nombre: 'Platea cancha', x: 0, z: -10, filas: 3, columnas: 10, precio: 150000, color: '#3b82f6' }),
+    area({ tipo: 'PALCO', nombre: 'Palco Oro', x: 20, z: 0, ancho: 6, fondo: 4, alto: 3, capacidad: 6, precio: 400000, color: '#eab308' }),
+  ];
+  const r = await post({ ...base(), nombre: 'Concierto con zonas', areas });
+  assert.equal(r.status, 201, JSON.stringify(await r.clone().json()));
+  const ev = await r.json();
+  creados.push(ev.id);
+  assert.equal(ev.asientos, 44826);
+  assert.equal(ev.areas, 3);
+  assert.equal(ev.unidades, 500 + 30 + 6);
+
+  const d = await (await fetch(`${API}/eventos/${ev.id}/disponibilidad?sessionId=sesion-areas-1`)).json();
+  assert.equal(d.areas.length, 3);
+  const [gen, num, palco] = d.areas;
+  assert.equal(gen.inventarioId.length, 500);
+  assert.equal(num.inventarioId.length, 30);
+  assert.equal(num.etiquetas[0], 'A1');
+  assert.equal(num.etiquetas[29], 'C10');
+  assert.equal(palco.inventarioId.length, 6);
+  assert.equal(palco.precio, 400000);
+  assert.equal(d.secciones.length, d.secciones.filter((s) => s.sectorId).length, 'las áreas no se mezclan con las secciones del estadio');
+
+  // reservar 2 de la zona general + 1 silla numerada: el flujo es el mismo de cualquier puesto
+  const ids = [gen.inventarioId[0], gen.inventarioId[1], num.inventarioId[5]];
+  const rr = await fetch(`${API}/eventos/${ev.id}/reservar-temporal`, { method: 'POST', headers: H, body: JSON.stringify({ sessionId: 'sesion-areas-1', asientoIds: ids }) });
+  assert.equal(rr.status, 201);
+  assert.equal((await rr.json()).total, 90000 * 2 + 150000);
+
+  // otra sesión ve esas unidades ocupadas y no puede tomarlas
+  const d2 = await (await fetch(`${API}/eventos/${ev.id}/disponibilidad?sessionId=sesion-areas-2`)).json();
+  for (const id of ids) assert.ok(d2.noDisponibles.reservado.includes(id));
+  const choque = await fetch(`${API}/eventos/${ev.id}/reservar-temporal`, { method: 'POST', headers: H, body: JSON.stringify({ sessionId: 'sesion-areas-2', asientoIds: [ids[0]] }) });
+  assert.equal(choque.status, 409);
+
+  // liberar
+  const lib = await fetch(`${API}/eventos/${ev.id}/reservar-temporal`, { method: 'DELETE', headers: H, body: JSON.stringify({ sessionId: 'sesion-areas-1' }) });
+  assert.ok(lib.status < 300);
+  const d3 = await (await fetch(`${API}/eventos/${ev.id}/disponibilidad?sessionId=sesion-areas-2`)).json();
+  assert.equal(d3.noDisponibles.reservado.length, 0);
+});
+
+test('áreas: eliminar el evento borra también sus zonas, palcos y unidades', async () => {
+  const r = await post({ ...base(), nombre: 'Para borrar con zonas', areas: [area({ capacidad: 100 })] });
+  const ev = await r.json();
+  assert.equal((await fetch(`${API}/eventos/${ev.id}`, { method: 'DELETE', headers: H })).status, 204);
+  const [{ n }] = await sequelize.query('SELECT (SELECT COUNT(*) FROM dbo.EventoArea WHERE eventoId = :e) + (SELECT COUNT(*) FROM dbo.InventarioAsientos WHERE eventoId = :e) n', { replacements: { e: ev.id }, type: 'SELECT', logging: false });
+  assert.equal(n, 0);
+});
