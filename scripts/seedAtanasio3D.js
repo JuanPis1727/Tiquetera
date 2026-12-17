@@ -48,6 +48,9 @@ const one = async (sql, rep, t) => (await q(sql, rep, t))[0][0];
     } else {
       await q('UPDATE dbo.UbicacionesEvento SET ModeloGlbUrl = :glb, capacidad = :cap WHERE id = :id', { glb: MODELO, cap: asientos.length, id: u.id }, t);
     }
+    // En una base nueva la migración 008 corre ANTES de que exista este recinto, así que su UPDATE no lo alcanza:
+    // se marca aquí como recinto con modelo 3D (slug, medidas de la cancha y escala del visor).
+    await q(`UPDATE dbo.UbicacionesEvento SET Slug = 'atanasio-girardot', Tiene3D = 1, CanchaLargo = 83.8, CanchaAncho = 54.4, EscalaCancha = 0.8 WHERE id = :id`, { id: u.id }, t);
     const ubicacionId = u.id;
 
     // 2) Sectores del recinto (119)
