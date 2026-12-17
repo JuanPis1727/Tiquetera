@@ -21,20 +21,24 @@ const MARCO = '#1f2937', COJIN = '#ffffff';
 export const SILLA = (() => {
   const partes = [
     pieza(0.5, 0.1, 0.48, 0, 0.46, 0.02, COJIN),            // asiento
-    pieza(0.5, 0.5, 0.09, 0, 0.82, -0.23, COJIN),           // espaldar acolchado
-    pieza(0.56, 0.06, 0.52, 0, 0.39, 0.02, MARCO),          // bastidor bajo el asiento
-    pieza(0.06, 0.06, 0.4, -0.29, 0.62, 0.0, MARCO),        // brazo izquierdo
-    pieza(0.06, 0.06, 0.4, 0.29, 0.62, 0.0, MARCO),         // brazo derecho
-    pieza(0.05, 0.22, 0.05, -0.29, 0.5, 0.12, MARCO),       // apoyo del brazo izq.
-    pieza(0.05, 0.22, 0.05, 0.29, 0.5, 0.12, MARCO),        // apoyo del brazo der.
-    pieza(0.58, 0.62, 0.05, 0, 0.77, -0.29, MARCO),         // marco trasero del espaldar
-    pieza(0.05, 0.36, 0.05, -0.25, 0.18, 0.22, MARCO),      // patas
-    pieza(0.05, 0.36, 0.05, 0.25, 0.18, 0.22, MARCO),
-    pieza(0.05, 0.36, 0.05, -0.25, 0.18, -0.24, MARCO),
-    pieza(0.05, 0.36, 0.05, 0.25, 0.18, -0.24, MARCO),
-    pieza(0.5, 0.04, 0.04, 0, 0.12, 0.22, MARCO),           // travesaño
+    pieza(0.5, 0.52, 0.09, 0, 0.82, -0.23, COJIN),          // espaldar acolchado
+    pieza(0.06, 0.06, 0.42, -0.29, 0.62, 0.0, MARCO),       // brazo izquierdo
+    pieza(0.06, 0.06, 0.42, 0.29, 0.62, 0.0, MARCO),        // brazo derecho
+    pieza(0.05, 0.62, 0.46, -0.285, 0.31, 0.0, MARCO),      // costado izquierdo, del piso al brazo
+    pieza(0.05, 0.62, 0.46, 0.285, 0.31, 0.0, MARCO),       // costado derecho
   ];
   const g = mergeGeometries(partes, false);
+  g.computeBoundingBox();
+  return g;
+})();
+// Sin espaldar (tribunas Norte y Sur): asiento acolchado con costados bajos y un travesaño trasero
+export const SILLA_SIN = (() => {
+  const g = mergeGeometries([
+    pieza(0.5, 0.1, 0.48, 0, 0.46, 0.02, COJIN),
+    pieza(0.05, 0.4, 0.46, -0.285, 0.2, 0.0, MARCO),
+    pieza(0.05, 0.4, 0.46, 0.285, 0.2, 0.0, MARCO),
+    pieza(0.52, 0.12, 0.05, 0, 0.3, -0.22, MARCO),
+  ], false);
   g.computeBoundingBox();
   return g;
 })();

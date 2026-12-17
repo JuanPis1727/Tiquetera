@@ -16,6 +16,7 @@ export default function App() {
   const [nivel, setNivel] = useState('general');
   const [sectorActual, setSectorActual] = useState(null);
   const [puesto, setPuesto] = useState(null);          // idx del puesto que se está mirando en POV
+  const [hoverSeat, setHoverSeat] = useState(null);       // { idx, x, y }: silla bajo el mouse en un sector
   const [hover, setHover] = useState(null);            // { sectorId, x, y }
   const [filtro, setFiltro] = useState({ tribuna: null, precioMax: null });
   const [destacados, setDestacados] = useState(VACIO); // puestos recomendados por el asistente
@@ -97,7 +98,7 @@ export default function App() {
             glbUrl={d.catalogo.recinto.modeloGlbUrl}
             catalogo={d.catalogo} disp={vista.disp} estado={vista.estado} version={vista.version} precio={vista.precio}
             mias={d.mias} modoColor="real" filtro={filtro} destacados={destacados} nivel={nivel}
-            onNivel={cambiarNivel} onSector={alSector} onHoverSector={setHover} onSeat={alPuesto} onArea={alArea} areaSel={areaSel}
+            onNivel={cambiarNivel} onSector={alSector} onHoverSector={setHover} onHoverSeat={setHoverSeat} sectorEnfoque={nivel === 'general' ? null : sectorActual} onSeat={alPuesto} onArea={alArea} areaSel={areaSel}
           />
         ) : (
           <div className="grid h-full place-items-center p-6 text-center"><div><h1 className="text-xl font-semibold">{mensaje[0]}</h1><p className="mt-2 text-slate-400">{mensaje[1]}</p></div></div>
@@ -139,13 +140,21 @@ export default function App() {
         )}
       </div>
 
-      {info?.s && (
+      {info?.s && !hoverSeat && (
         <div className="pointer-events-none fixed z-20 rounded-xl border border-white/10 bg-slate-900/95 px-3 py-2 text-xs shadow-xl" style={{ left: hover.x + 14, top: hover.y + 14 }}>
           <div className="text-sm font-semibold">{nombreTribuna(info.s.tribuna)} · Sector {info.s.numeroSector}</div>
           {info.r && info.r.vendibles === 0 && <div className="mt-0.5 inline-block rounded bg-slate-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">No disponible · tras la tarima</div>}
           {info.r && info.r.vendibles > 0 && info.r.libres === 0 && <div className="mt-0.5 inline-block rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Agotado</div>}
           <div className="text-slate-300">Desde {info.r && Number.isFinite(info.r.desde) ? cop(info.r.desde) : '—'}</div>
           <div className="text-slate-400">{info.r?.libres ?? 0} de {info.r?.total ?? 0} disponibles</div>
+        </div>
+      )}
+
+      {hoverSeat && a && nivel === 'sector' && (
+        <div className="pointer-events-none fixed z-20 rounded-xl border border-white/10 bg-slate-900/95 px-3 py-2 text-xs shadow-xl" style={{ left: hoverSeat.x + 14, top: hoverSeat.y + 14 }}>
+          <div className="text-sm font-semibold">Fila {a.fila[hoverSeat.idx]} · Puesto {a.numero[hoverSeat.idx]}</div>
+          <div className="text-slate-300">{cop(d.precio[hoverSeat.idx])}</div>
+          <div className={estado.current?.[hoverSeat.idx] === E.LIBRE ? 'text-emerald-400' : 'text-slate-400'}>{d.mias.has(hoverSeat.idx) ? 'En tu selección' : estado.current?.[hoverSeat.idx] === E.LIBRE ? 'Disponible · toca para ver desde aquí' : 'No disponible'}</div>
         </div>
       )}
 
