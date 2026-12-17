@@ -4,7 +4,8 @@ import { CameraControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import AreasEvento from './AreasEvento.jsx';
+import AreasEvento, { ojosEn } from './AreasEvento.jsx';
+import Tarima from './TarimaModelos.jsx';
 import { ALTURA_CENTRO_SILLA, ALTURA_OJOS_SENTADO, COLOR, E } from '../../lib/estados.js';
 
 const VISTA_GENERAL = { pos: [170, 130, 190], mira: [0, 0, 0] };
@@ -33,7 +34,7 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
   const conRef = useRef(null);
   const sinRef = useRef(null);
   const areasRef = useRef(null);
-  const areas = disp.areas ?? [];
+  const areas = useMemo(() => disp.areas ?? [], [disp.areas]);
 
   const a = catalogo.asientos;
   const n = a.id.length;
@@ -152,6 +153,18 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
     return c.setLookAt(centro.x + dir.x * atras, centro.y + alto, centro.z + dir.z * atras, centro.x, centro.y, centro.z, true);
   }, [soltarLimites]);
 
+  // Pone la cámara en los ojos de alguien y la orienta hacia el escenario; desde ahí se puede mirar 180° sin desplazarse
+  const mirarDesde = useCallback(async (ojos, sectorId) => {
+    const c = controlsRef.current; if (!c) return;
+    soltarLimites(); c.minDistance = 0.01; c.maxDistance = 60;
+    const dir = objetivo.clone().sub(ojos).normalize();
+    onNivel('pov', sectorId);
+    await c.setLookAt(ojos.x, ojos.y, ojos.z, ojos.x + dir.x * 0.01, ojos.y + dir.y * 0.01, ojos.z + dir.z * 0.01, true);
+    c.dollySpeed = 0; c.truckSpeed = 0;
+    c.minAzimuthAngle = c.azimuthAngle - Math.PI / 2; c.maxAzimuthAngle = c.azimuthAngle + Math.PI / 2;
+    c.minPolarAngle = Math.PI * 0.18; c.maxPolarAngle = Math.PI * 0.82;
+  }, [objetivo, onNivel, soltarLimites]);
+
   useImperativeHandle(apiRef, () => ({
     general() { soltarLimites(); onNivel('general', null); controlsRef.current?.setLookAt(...VISTA_GENERAL.pos, ...VISTA_GENERAL.mira, true); },
     sector(sectorId) {
@@ -165,19 +178,16 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
       onNivel('sector', a.sectorId[idxs[0]]); volarA(centro, 14 + r * 2, 7);
     },
     punto(x, z) { onNivel('sector', null); volarA(new THREE.Vector3(x, 1, z), 34, 24); },
-    async puesto(idx) {
-      const c = controlsRef.current; if (!c) return;
-      soltarLimites(); c.minDistance = 0.01; c.maxDistance = 60;
+    puesto(idx) {
       const ojos = new THREE.Vector3(a.x[idx], a.y[idx] - ALTURA_CENTRO_SILLA + ALTURA_OJOS_SENTADO, a.z[idx]);
-      const dir = objetivo.clone().sub(ojos).normalize();
-      onNivel('pov', a.sectorId[idx]);
-      await c.setLookAt(ojos.x, ojos.y, ojos.z, ojos.x + dir.x * 0.01, ojos.y + dir.y * 0.01, ojos.z + dir.z * 0.01, true);
-      // desde el puesto: se puede mirar 180° alrededor, sin desplazarse
-      c.dollySpeed = 0; c.truckSpeed = 0;
-      c.minAzimuthAngle = c.azimuthAngle - Math.PI / 2; c.maxAzimuthAngle = c.azimuthAngle + Math.PI / 2;
-      c.minPolarAngle = Math.PI * 0.18; c.maxPolarAngle = Math.PI * 0.82;
+      return mirarDesde(ojos, a.sectorId[idx]);
     },
-  }), [a, grupos, objetivo, onNivel, soltarLimites, volarA, centroDe]);
+    // Vista desde una zona de cancha, un palco o una de sus sillas hacia la tarima
+    areaPOV(ai, u) {
+      const ar = areas[ai]; if (!ar) return;
+      return mirarDesde(ojosEn(ar, u), null);
+    },
+  }), [a, areas, grupos, onNivel, soltarLimites, volarA, centroDe, mirarDesde]);
 
   useEffect(() => { // posición inicial
     soltarLimites();
@@ -264,12 +274,7 @@ const Escena = ({ apiRef, glbUrl, catalogo, disp, estado, version, precio, mias,
       {maestras.con && <instancedMesh key={`con-${n}-${maestras.con.uuid}`} ref={conRef} args={[maestras.con.geometry, material, grupos.con.length]} frustumCulled={false} />}
       {maestras.sin && <instancedMesh key={`sin-${n}-${maestras.sin.uuid}`} ref={sinRef} args={[maestras.sin.geometry, material, grupos.sin.length]} frustumCulled={false} />}
       {areas.length > 0 && <AreasEvento grupoRef={areasRef} areas={areas} desde={n} estado={estado} version={version} mias={mias} seleccionada={areaSel} />}
-      {t && (
-        <mesh position={[t.x, t.y + t.alto / 2, t.z]} rotation={[0, t.giro || 0, 0]}>
-          <boxGeometry args={[t.ancho, t.alto, t.fondo]} />
-          <meshStandardMaterial color="#7c3aed" emissive="#4c1d95" emissiveIntensity={0.6} />
-        </mesh>
-      )}
+      {t && <Tarima t={t} />}
     </>
   );
 };

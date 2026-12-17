@@ -13,7 +13,7 @@ export const COLOR = {
 
 export const ALTURA_CENTRO_SILLA = 0.32; // el catálogo guarda el centro de la silla; su base está 0,32 m más abajo
 export const ALTURA_OJOS_SENTADO = 1.15; // sobre la base de la silla
-export const MAX_ASIENTOS = 10;
+export const MAX_ASIENTOS = 12;
 
 export const cop = (n) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(n);
 export const nombreTribuna = (t) => (t || '').replaceAll('_', ' ');

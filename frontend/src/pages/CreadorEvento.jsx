@@ -47,9 +47,10 @@ export default function CreadorEvento({ clave, onCerrar, onCreado }) {
           </div>
         )}
       </div>
+      {vista && <button type="button" onClick={() => visor.current?.general()} className="absolute right-3 top-3 rounded-lg border border-white/10 bg-slate-900/90 px-3 py-1.5 text-sm hover:bg-slate-700">Vista general</button>}
       <div className="pointer-events-none absolute inset-0 flex p-3">
         <AsistenteEvento clave={clave} recintos={d.recintos} ubicacionId={d.ubicacionId} onUbicacion={(id) => { setNivel('general'); d.setUbicacionId(id); }}
-          catalogo={d.catalogo} sinModelo={d.sinModelo} onBorrador={setBorrador} registrarSeleccion={(f) => { cambiarArea.current = f; }} onCerrar={onCerrar} onCreado={onCreado} />
+          catalogo={d.catalogo} sinModelo={d.sinModelo} onBorrador={setBorrador} registrarSeleccion={(f) => { cambiarArea.current = f; }} verDesde={(i) => visor.current?.areaPOV(i)} onCerrar={onCerrar} onCreado={onCreado} />
       </div>
     </div>
   );

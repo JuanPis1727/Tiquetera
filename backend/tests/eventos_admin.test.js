@@ -147,7 +147,7 @@ test('áreas: validaciones de zonas y palcos', async () => {
     [[area({ tipo: 'OTRA' })], /tipo/],
     [[area({ capacidad: 0 })], /capacidad/],
     [[area({ capacidad: 50000 })], /capacidad/],
-    [[area({ tipo: 'PALCO', capacidad: 20 })], /capacidad/],
+    [[area({ tipo: 'PALCO', capacidad: 13 })], /capacidad/],
     [[area({ precio: 10 })], /precio/],
     [[area({ color: 'rojo' })], /color/],
     [[area(), area()], /repetido/],
@@ -212,4 +212,28 @@ test('áreas: eliminar el evento borra también sus zonas, palcos y unidades', a
   assert.equal((await fetch(`${API}/eventos/${ev.id}`, { method: 'DELETE', headers: H })).status, 204);
   const [{ n }] = await sequelize.query('SELECT (SELECT COUNT(*) FROM dbo.EventoArea WHERE eventoId = :e) + (SELECT COUNT(*) FROM dbo.InventarioAsientos WHERE eventoId = :e) n', { replacements: { e: ev.id }, type: 'SELECT', logging: false });
   assert.equal(n, 0);
+});
+
+test('tarima con pasarela e isla: se valida, se guarda y se devuelve', async () => {
+  const mala = await post({ ...base(), tarima: { ...base().tarima, pasarelaLargo: 200 } });
+  assert.equal(mala.status, 400);
+  assert.match(JSON.stringify(await mala.json()), /pasarelaLargo/);
+  const r = await post({ ...base(), nombre: 'Con pasarela', tarima: { x: 0, z: -34, giro: 0, ancho: 24, fondo: 10, alto: 2.5, pasarelaLargo: 40, pasarelaAncho: 4, islaAncho: 12, islaFondo: 8 } });
+  assert.equal(r.status, 201, JSON.stringify(await r.clone().json()));
+  const ev = await r.json();
+  creados.push(ev.id);
+  const d = await (await fetch(`${API}/eventos/${ev.id}/disponibilidad`)).json();
+  assert.deepEqual([d.tarima.pasarelaLargo, d.tarima.pasarelaAncho, d.tarima.islaAncho, d.tarima.islaFondo], [40, 4, 12, 8]);
+  // sin pasarela, la isla se ignora
+  const r2 = await post({ ...base(), nombre: 'Sin pasarela', tarima: { ...base().tarima, islaAncho: 12 } });
+  const ev2 = await r2.json(); creados.push(ev2.id);
+  const d2 = await (await fetch(`${API}/eventos/${ev2.id}/disponibilidad`)).json();
+  assert.equal(d2.tarima.pasarelaLargo, 0);
+  assert.equal(d2.tarima.islaAncho, 0);
+  assert.equal(d2.tarima.modelo, 'FESTIVAL');
+  const m = await post({ ...base(), tarima: { ...base().tarima, modelo: 'ARCO' } });
+  assert.equal(m.status, 201);
+  const em = await m.json(); creados.push(em.id);
+  assert.equal((await (await fetch(`${API}/eventos/${em.id}/disponibilidad`)).json()).tarima.modelo, 'ARCO');
+  assert.equal((await post({ ...base(), tarima: { ...base().tarima, modelo: 'CASTILLO' } })).status, 400);
 });

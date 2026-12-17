@@ -5,7 +5,7 @@ import ResumenCompra from './components/hud/ResumenCompra.jsx';
 import ChatConcierge from './components/hud/ChatConcierge.jsx';
 import PanelArea from './components/hud/PanelArea.jsx';
 import { useEstadio } from './hooks/useEstadio.js';
-import { cop, E, nombreTribuna } from './lib/estados.js';
+import { cop, E, MAX_ASIENTOS, nombreTribuna } from './lib/estados.js';
 
 const VACIO = new Set();
 
@@ -31,13 +31,16 @@ export default function App() {
   const alPuesto = useCallback((idx) => {
     if (idx >= extras.current.n) { // silla de una zona numerada: un toque la selecciona o la quita
       if (mias.has(idx)) liberar(idx); else if (estado.current?.[idx] === E.LIBRE) seleccionar(idx);
+      const inf = extras.current.info[idx - extras.current.n];
+      if (inf) { setAreaSel(inf.area); setPuesto(null); visor.current?.areaPOV(inf.area, inf.u); } // y se ve la tarima desde esa silla
       return;
     }
     if (estado.current?.[idx] === E.LIBRE || mias.has(idx)) { setPuesto(idx); visor.current?.puesto(idx); }
   }, [estado, mias, extras, seleccionar, liberar]);
   const alArea = useCallback((ai) => {
     const ar = d.disp?.areas?.[ai]; if (!ar) return;
-    setAreaSel(ai); setPuesto(null); visor.current?.punto(ar.x, ar.z);
+    setAreaSel(ai); setPuesto(null);
+    visor.current?.areaPOV(ai); // la cámara se pone en la zona o el palco, mirando a la tarima
   }, [d.disp]);
 
   const tribunas = useMemo(() => (d.catalogo ? [...new Set(d.catalogo.sectores.map((s) => s.tribuna))] : []), [d.catalogo]);
@@ -97,7 +100,7 @@ export default function App() {
           <BarraSuperior recintos={d.recintos} ubicacionId={d.ubicacionId} onUbicacion={(id) => { setNivel("general"); setPuesto(null); d.setUbicacionId(id); }}
             fechas={d.fechas} eventoId={d.eventoId} onFecha={(id) => { setAreaSel(null); d.setEventoId(id); }} nivel={nivel}
             onGeneral={() => { setDestacados(VACIO); visor.current?.general(); }}
-            onSector={() => sectorActual != null && visor.current?.sector(sectorActual)}
+            onSector={() => (sectorActual != null ? visor.current?.sector(sectorActual) : visor.current?.general())}
             tribunas={tribunas} filtro={filtro} onFiltro={setFiltro} cargando={d.cargando} />
           {d.catalogo && d.disp && (
             <ResumenCompra extras={d.extras} catalogo={d.catalogo} precio={d.precio} mias={d.mias} onQuitar={d.liberar} onVolar={(i) => (i < nCat ? alPuesto(i) : alArea(d.extras.current.info[i - nCat].area))}
@@ -119,7 +122,7 @@ export default function App() {
                 </button>
               </div>
             ) : areaActual ? (
-              <PanelArea key={`${d.eventoId}-${areaSel}`} area={areaActual} libres={libresArea} mios={miosArea} maxPorCompra={10 - d.mias.size}
+              <PanelArea key={`${d.eventoId}-${areaSel}`} area={areaActual} libres={libresArea} mios={miosArea} maxPorCompra={MAX_ASIENTOS - d.mias.size}
                 onReservar={d.reservar} onQuitar={(ids) => ids.forEach((i) => d.liberar(i))} onCerrar={() => setAreaSel(null)} />
             ) : <div />}
             {d.disp && <ChatConcierge eventoId={d.eventoId} camara={{ nivel, sectorId: sectorActual, asientoId: seleccionado ? d.disp.inventarioId[puesto] : null }} onAcciones={alAcciones} />}

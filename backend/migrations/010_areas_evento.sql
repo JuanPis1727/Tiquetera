@@ -3,7 +3,7 @@
 -- sección propia del evento: así reservas, vencimiento, compra, boletos y tiempo real funcionan sin cambios.
 --   ZONA_GENERAL  → de pie; capacidad = aforo (una unidad por persona)
 --   ZONA_NUMERADA → sillas en cuadrícula filas × columnas
---   PALCO         → capacidad de 2 a 10 puestos, vendidos por puesto
+--   PALCO         → capacidad de 2 a 12 puestos, vendidos por puesto
 CREATE TABLE dbo.EventoArea (
   id         INT IDENTITY(1,1) PRIMARY KEY,
   eventoId   INT NOT NULL REFERENCES dbo.Eventos(id) ON DELETE CASCADE,

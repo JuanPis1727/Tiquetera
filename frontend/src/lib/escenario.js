@@ -46,7 +46,7 @@ export function presetTarima(nombre, cancha) {
   const largo = cancha?.largo ?? 84, ancho = cancha?.ancho ?? 54;
   const { ancho: w, fondo: f, alto: h } = DIM_TARIMA;
   const zEnd = largo / 2 - f / 2, xEnd = ancho / 2 - f / 2;
-  const base = { ancho: w, fondo: f, alto: h };
+  const base = { ancho: w, fondo: f, alto: h, modelo: 'FESTIVAL' };
   switch (nombre) {
     case 'SUR': return { ...base, x: 0, z: zEnd, giro: Math.PI };
     case 'NORTE': return { ...base, x: 0, z: -zEnd, giro: 0 };
@@ -77,7 +77,7 @@ export function dispBorrador(tarima, ocultos, areas = []) {
   return {
     evento: { id: 0, nombre: 'Borrador', tipoEscenario: tarima ? 'PERSONALIZADO' : 'FUTBOL_360' },
     target: tarima ? [tarima.x, tarima.alto + ALTO_PUNTO_DE_MIRA, tarima.z] : [0, 1, 0],
-    tarima: tarima ? { x: tarima.x, y: 0, z: tarima.z, ancho: tarima.ancho, fondo: tarima.fondo, alto: tarima.alto, giro: tarima.giro } : null,
+    tarima: tarima ? { x: tarima.x, y: 0, z: tarima.z, ancho: tarima.ancho, fondo: tarima.fondo, alto: tarima.alto, giro: tarima.giro, modelo: tarima.modelo || 'FESTIVAL', pasarelaLargo: tarima.pasarelaLargo || 0, pasarelaAncho: tarima.pasarelaAncho || 0, islaAncho: tarima.islaAncho || 0, islaFondo: tarima.islaFondo || 0 } : null,
     sectoresOcultos: [...ocultos].sort((a, b) => a - b),
     areas: areas.map((a) => ({ ...a, capacidad: capacidadDe(a), inventarioId: [] })),
     secciones: [], inventarioId: [], noDisponibles: { reservado: [], vendido: [], bloqueado: [] }, misReservas: [],

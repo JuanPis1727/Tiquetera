@@ -3,7 +3,7 @@ const { ErrorHttp } = require('../../middleware/middleware');
 const realtime = require('../realtime/socket');
 
 const SEGUNDOS_RESERVA = Number(process.env.RESERVA_SEGUNDOS || 300); // 5 minutos
-const MAX_ASIENTOS_POR_SESION = Number(process.env.MAX_ASIENTOS_POR_SESION || 10);
+const MAX_ASIENTOS_POR_SESION = Number(process.env.MAX_ASIENTOS_POR_SESION || 12);
 const Q = sequelize.QueryTypes;
 
 // Bloquea (UPDLOCK) las filas pedidas, en orden de id para evitar interbloqueos entre transacciones.

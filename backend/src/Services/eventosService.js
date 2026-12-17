@@ -87,8 +87,8 @@ async function estaticoEvento(eventoId) {
   const seccionId = cat.datos.asientos.id.map((cid) => porCatalogo.get(cid)?.seccionId ?? 0);
   let escenario = cat.datos.escenarios[ev.TipoEscenario] || null;
   if (ev.TipoEscenario === 'PERSONALIZADO') { // la tarima la definió el organizador para este evento
-    const [t] = await sel('SELECT TarimaX, TarimaY, TarimaZ, TarimaAncho, TarimaFondo, TarimaAlto, TarimaGiro FROM dbo.EventoEscenario WHERE eventoId = :id', { id: eventoId });
-    escenario = t ? { tarima: { x: t.TarimaX, y: t.TarimaY, z: t.TarimaZ, ancho: t.TarimaAncho, fondo: t.TarimaFondo, alto: t.TarimaAlto, giro: t.TarimaGiro } } : null;
+    const [t] = await sel('SELECT TarimaX, TarimaY, TarimaZ, TarimaAncho, TarimaFondo, TarimaAlto, TarimaGiro, PasarelaLargo, PasarelaAncho, IslaAncho, IslaFondo, TarimaModelo FROM dbo.EventoEscenario WHERE eventoId = :id', { id: eventoId });
+    escenario = t ? { tarima: { x: t.TarimaX, y: t.TarimaY, z: t.TarimaZ, ancho: t.TarimaAncho, fondo: t.TarimaFondo, alto: t.TarimaAlto, giro: t.TarimaGiro, modelo: t.TarimaModelo, pasarelaLargo: t.PasarelaLargo, pasarelaAncho: t.PasarelaAncho, islaAncho: t.IslaAncho, islaFondo: t.IslaFondo } } : null;
   }
   const datos = {
     evento: { id: ev.id, nombre: ev.nombre, estado: ev.estado, fechaInicio: ev.fechaInicio, ubicacionId: ev.ubicacionId, tipoEscenario: ev.TipoEscenario },

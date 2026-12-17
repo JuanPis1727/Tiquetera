@@ -85,7 +85,7 @@ export function useEstadio() {
     const info = [];
     (d.areas ?? []).forEach((a, ai) => a.inventarioId.forEach((inv, u) => {
       mapa.set(inv, n + info.length);
-      info.push({ area: ai, nombre: a.nombre, tipo: a.tipo, inv, etiqueta: a.etiquetas?.[u] ?? (a.tipo === 'PALCO' ? `Puesto ${u + 1}` : `Entrada ${u + 1}`) });
+      info.push({ area: ai, u, nombre: a.nombre, tipo: a.tipo, inv, etiqueta: a.etiquetas?.[u] ?? (a.tipo === 'PALCO' ? `Puesto ${u + 1}` : `Entrada ${u + 1}`) });
     }));
     extras.current = { n, info };
     const estado = new Uint8Array(n + info.length);

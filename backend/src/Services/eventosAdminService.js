@@ -31,20 +31,28 @@ async function listarEventosAdmin() {
       ORDER BY e.fechaInicio DESC, e.id DESC`);
 }
 
+const MODELOS_TARIMA = ['FESTIVAL', 'ARCO', 'PLATAFORMA'];
 function validarTarima(t) {
   const n = (v, min, max, campo) => {
     const x = Number(v);
     if (!Number.isFinite(x) || x < min || x > max) throw new ErrorHttp(400, `tarima.${campo} fuera de rango (${min} a ${max})`);
     return x;
   };
+  const pasarelaLargo = n(t.pasarelaLargo ?? 0, 0, 80, 'pasarelaLargo');
+  const pasarelaAncho = pasarelaLargo > 0 ? n(t.pasarelaAncho ?? 4, 1, 20, 'pasarelaAncho') : 0;
+  const islaAncho = pasarelaLargo > 0 ? n(t.islaAncho ?? 0, 0, 40, 'islaAncho') : 0;
+  const islaFondo = islaAncho > 0 ? n(t.islaFondo ?? islaAncho, 1, 40, 'islaFondo') : 0;
+  const modelo = String(t.modelo ?? 'FESTIVAL');
+  if (!MODELOS_TARIMA.includes(modelo)) throw new ErrorHttp(400, `tarima.modelo desconocido: ${modelo}`);
   return {
+    modelo, pasarelaLargo, pasarelaAncho, islaAncho, islaFondo,
     x: n(t.x, -200, 200, 'x'), z: n(t.z, -200, 200, 'z'), giro: n(t.giro ?? 0, -Math.PI * 2, Math.PI * 2, 'giro'),
     ancho: n(t.ancho, 2, 120, 'ancho'), fondo: n(t.fondo, 2, 80, 'fondo'), alto: n(t.alto, 0, 30, 'alto'),
   };
 }
 
 const TIPOS_AREA = ['ZONA_GENERAL', 'ZONA_NUMERADA', 'PALCO'];
-const MAX_AREAS = 30, MAX_AFORO_ZONA = 20_000, MAX_PUESTOS_PALCO = 10;
+const MAX_AREAS = 30, MAX_AFORO_ZONA = 20_000, MAX_PUESTOS_PALCO = 12;
 
 // Zonas de cancha y palcos que coloca el organizador (solo conciertos).
 function validarAreas(areas) {
@@ -74,7 +82,7 @@ function validarAreas(areas) {
     if (a.tipo === 'ZONA_GENERAL') r.capacidad = ent(a.capacidad, 1, MAX_AFORO_ZONA, 'capacidad');
     else if (a.tipo === 'ZONA_NUMERADA') {
       r.filas = ent(a.filas, 1, 26, 'filas'); r.columnas = ent(a.columnas, 1, 60, 'columnas'); r.capacidad = r.filas * r.columnas;
-    } else { r.capacidad = ent(a.capacidad, 2, MAX_PUESTOS_PALCO, 'capacidad'); r.alto = n(a.alto ?? 3, 1, 12, 'alto'); }
+    } else { r.capacidad = ent(a.capacidad, 2, MAX_PUESTOS_PALCO, 'capacidad'); r.alto = 0; /* los palcos van a ras de piso */ }
     return r;
   });
 }
@@ -150,8 +158,8 @@ async function crearEvento({ ubicacionId, nombre, descripcion, fechaInicio, tipo
       { n: nombre, d: descripcion || null, f: inicio, u: ubicacionId, tipo: tipoEscenario, tx: tar ? tar.x : 0, ty: tar ? tar.alto + ALTO_PUNTO_DE_MIRA : 1, tz: tar ? tar.z : 0 }, t);
     if (tar) {
       await run(
-        `INSERT INTO dbo.EventoEscenario (eventoId, TarimaX, TarimaY, TarimaZ, TarimaAncho, TarimaFondo, TarimaAlto, TarimaGiro)
-         VALUES (:e, :x, 0, :z, :a, :f, :h, :g)`, { e: id, x: tar.x, z: tar.z, a: tar.ancho, f: tar.fondo, h: tar.alto, g: tar.giro }, t);
+        `INSERT INTO dbo.EventoEscenario (eventoId, TarimaX, TarimaY, TarimaZ, TarimaAncho, TarimaFondo, TarimaAlto, TarimaGiro, PasarelaLargo, PasarelaAncho, IslaAncho, IslaFondo, TarimaModelo)
+         VALUES (:e, :x, 0, :z, :a, :f, :h, :g, :pl, :pa, :ia, :if, :modelo)`, { modelo: tar.modelo, e: id, x: tar.x, z: tar.z, a: tar.ancho, f: tar.fondo, h: tar.alto, g: tar.giro, pl: tar.pasarelaLargo, pa: tar.pasarelaAncho, ia: tar.islaAncho, if: tar.islaFondo }, t);
       for (const s of new Set(sectoresOcultos)) await run('INSERT INTO dbo.EventoSectorOculto (eventoId, sectorId) VALUES (:e, :s)', { e: id, s }, t);
     }
     return id;

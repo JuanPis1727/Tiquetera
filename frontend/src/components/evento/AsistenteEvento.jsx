@@ -3,6 +3,7 @@ import { api } from '../../api.js';
 import { cop, nombreTribuna } from '../../lib/estados.js';
 import { capacidadDe, geometriaSectores, presetTarima, sugerirOcultos } from '../../lib/escenario.js';
 import MapaPlanta from './MapaPlanta.jsx';
+import { MODELOS_TARIMA } from '../visor3d/TarimaModelos.jsx';
 
 const campo = 'w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm outline-none focus:border-emerald-400';
 const etiqueta = 'mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400';
@@ -10,7 +11,7 @@ const PALETA = ['#ef4444', '#3b82f6', '#eab308', '#22c55e', '#ec4899', '#06b6d4'
 const NUEVA = {
   ZONA_GENERAL: { etiqueta: 'Zona general', ancho: 30, fondo: 20, precio: 150000, capacidad: 500 },
   ZONA_NUMERADA: { etiqueta: 'Zona numerada', ancho: 24, fondo: 12, precio: 250000, filas: 4, columnas: 12 },
-  PALCO: { etiqueta: 'Palco', ancho: 7, fondo: 5, alto: 3, precio: 400000, capacidad: 6 },
+  PALCO: { etiqueta: 'Palco', ancho: 8, fondo: 6, precio: 400000, capacidad: 8 },
 };
 const areaValida = (a, otras) => a.nombre.trim().length >= 2 && Number(a.precio) >= 1000 && capacidadDe(a) > 0
   && Number(a.ancho) >= 2 && Number(a.fondo) >= 2 && otras.filter((b) => b.nombre.trim().toLowerCase() === a.nombre.trim().toLowerCase()).length === 1;
@@ -19,7 +20,7 @@ const PRESETS = [['SUR', 'Sur'], ['NORTE', 'Norte'], ['ORIENTAL', 'Oriental'], [
 const fechaLocalMin = () => { const d = new Date(Date.now() + 36e5); d.setMinutes(0, 0, 0); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
 
 /** Asistente para crear un evento: recinto → datos → tarima (conciertos) → precios por localidad → resumen. */
-export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicacion, catalogo, sinModelo, onBorrador, registrarSeleccion, onCerrar, onCreado }) {
+export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicacion, catalogo, sinModelo, onBorrador, registrarSeleccion, verDesde, onCerrar, onCreado }) {
   const [paso, setPaso] = useState(0);
   const [busqueda, setBusqueda] = useState('');
   const [datos, setDatos] = useState({ nombre: '', tipo: 'CONCIERTO', fecha: '', descripcion: '' });
@@ -170,9 +171,21 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
 
         {actual === 'Tarima' && tarima && (
           <>
-            <p className="text-xs text-slate-400">Arrastra la tarima en la planta o usa los valores. La vista 3D de fondo se actualiza al instante. Toca un sector para ocultarlo o mostrarlo.</p>
+            <p className="text-xs text-slate-400">Arrastra la tarima en la planta; tira de las esquinas y los bordes para agrandarla, o del círculo verde para girarla. También puedes usar los valores. La vista 3D de fondo se actualiza al instante. Toca un sector para ocultarlo o mostrarlo.</p>
+            <div>
+              <span className={etiqueta}>Modelo de tarima</span>
+              <div className="grid grid-cols-3 gap-2">
+                {MODELOS_TARIMA.map((m) => (
+                  <button key={m.id} type="button" title={m.descripcion} onClick={() => setTarima({ ...tarima, modelo: m.id })}
+                    className={`rounded-lg border px-2 py-2 text-left text-xs ${(tarima.modelo || 'FESTIVAL') === m.id ? 'border-emerald-400 bg-emerald-500/10' : 'border-white/10 bg-white/5 hover:bg-white/10'}`}>
+                    <div className="text-sm font-medium">{m.nombre}</div>
+                    <div className="mt-0.5 line-clamp-3 text-[10px] leading-tight text-slate-400">{m.descripcion}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="flex flex-wrap gap-1">
-              {PRESETS.map(([k, t]) => <button key={k} type="button" onClick={() => { setTarima(presetTarima(k, catalogo.recinto.cancha)); setManual(null); }} className="rounded-md bg-white/10 px-2.5 py-1 text-xs hover:bg-white/20">{t}</button>)}
+              {PRESETS.map(([k, t]) => <button key={k} type="button" onClick={() => { setTarima({ ...presetTarima(k, catalogo.recinto.cancha), modelo: tarima.modelo, pasarelaLargo: tarima.pasarelaLargo, pasarelaAncho: tarima.pasarelaAncho, islaAncho: tarima.islaAncho, islaFondo: tarima.islaFondo }); setManual(null); }} className="rounded-md bg-white/10 px-2.5 py-1 text-xs hover:bg-white/20">{t}</button>)}
             </div>
             <MapaPlanta catalogo={catalogo} tarima={tarima} ocultos={ocultos} onTarima={setTarima}
               onToggleSector={(id) => { const n = new Set(ocultos); if (n.has(id)) n.delete(id); else n.add(id); setManual(n); }} />
@@ -183,6 +196,27 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
               <div><label className={etiqueta}>Giro (°)</label>{num('giro', -360, 360, 5)}</div>
               <div><label className={etiqueta}>Posición X</label>{num('x', -200, 200, 0.5)}</div>
               <div><label className={etiqueta}>Posición Z</label>{num('z', -200, 200, 0.5)}</div>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={(tarima.pasarelaLargo || 0) > 0}
+                  onChange={(e) => setTarima(e.target.checked ? { ...tarima, pasarelaLargo: 30, pasarelaAncho: 4 } : { ...tarima, pasarelaLargo: 0, pasarelaAncho: 0, islaAncho: 0, islaFondo: 0 })} />
+                Pasarela hacia el centro de la cancha
+              </label>
+              {(tarima.pasarelaLargo || 0) > 0 && (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Campo etiqueta="Largo pasarela (m)" valor={tarima.pasarelaLargo} min={1} max={80} onChange={(v) => setTarima({ ...tarima, pasarelaLargo: v })} />
+                  <Campo etiqueta="Ancho pasarela (m)" valor={tarima.pasarelaAncho} min={1} max={20} step={0.5} onChange={(v) => setTarima({ ...tarima, pasarelaAncho: v })} />
+                  <label className="col-span-2 flex items-center gap-2 text-xs text-slate-300">
+                    <input type="checkbox" checked={(tarima.islaAncho || 0) > 0} onChange={(e) => setTarima(e.target.checked ? { ...tarima, islaAncho: 12, islaFondo: 8 } : { ...tarima, islaAncho: 0, islaFondo: 0 })} />
+                    Isla (escenario B) al final de la pasarela
+                  </label>
+                  {(tarima.islaAncho || 0) > 0 && <>
+                    <Campo etiqueta="Ancho isla (m)" valor={tarima.islaAncho} min={1} max={40} onChange={(v) => setTarima({ ...tarima, islaAncho: v })} />
+                    <Campo etiqueta="Fondo isla (m)" valor={tarima.islaFondo} min={1} max={40} onChange={(v) => setTarima({ ...tarima, islaFondo: v })} />
+                  </>}
+                </div>
+              )}
             </div>
             <label className="flex items-center gap-2 text-xs text-slate-300">
               <input type="checkbox" checked={incluirAltas} onChange={(e) => { setIncluirAltas(e.target.checked); setManual(null); }} /> Ocultar también las bandejas altas detrás de la tarima
@@ -196,8 +230,8 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
 
         {actual === 'Zonas' && (
           <>
-            <p className="text-xs text-slate-400">Dibuja zonas de cancha (de pie o con sillas numeradas) y palcos. Arrástralos en la planta o tócalos en la vista 3D. Es opcional.</p>
-            <MapaPlanta catalogo={catalogo} tarima={tarima} ocultos={ocultos} areas={areas} areaSel={selArea} onArea={setSelArea} onAreaMover={(i, x, z) => cambiar(i, { x, z })} />
+            <p className="text-xs text-slate-400">Dibuja zonas de cancha (de pie o con sillas numeradas) y palcos. Arrástralos en la planta, tira de sus esquinas y bordes para agrandarlos o del círculo verde para girarlos. Es opcional.</p>
+            <MapaPlanta catalogo={catalogo} tarima={tarima} ocultos={ocultos} areas={areas} areaSel={selArea} onArea={setSelArea} onAreaMover={(i, x, z) => cambiar(i, { x, z })} onAreaCambio={cambiar} />
             <div className="flex flex-wrap gap-1">
               {Object.entries(NUEVA).map(([tipo, v]) => <button key={tipo} type="button" onClick={() => agregar(tipo)} className="rounded-md bg-emerald-500/20 px-2.5 py-1 text-xs text-emerald-200 hover:bg-emerald-500/30">+ {v.etiqueta}</button>)}
             </div>
@@ -212,7 +246,7 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
               ))}
               {!areas.length && <li className="text-xs text-slate-500">Sin zonas ni palcos: toda la cancha queda libre.</li>}
             </ul>
-            {areas[selArea] && <EditorArea a={areas[selArea]} onChange={(patch) => cambiar(selArea, patch)} />}
+            {areas[selArea] && <EditorArea a={areas[selArea]} onChange={(patch) => cambiar(selArea, patch)} onVer={verDesde ? () => verDesde(selArea) : null} />}
           </>
         )}
 
@@ -272,7 +306,7 @@ function Campo({ etiqueta, valor, onChange, min, max, step = 1, tipo = 'number' 
 const etiqueta_ = etiqueta;
 
 /** Propiedades de la zona o palco seleccionado. */
-function EditorArea({ a, onChange }) {
+function EditorArea({ a, onChange, onVer }) {
   return (
     <div className="grid grid-cols-3 gap-2 rounded-xl border border-white/10 bg-white/5 p-3">
       <div className="col-span-2"><Campo etiqueta="Nombre" tipo="text" valor={a.nombre} onChange={(v) => onChange({ nombre: v })} /></div>
@@ -280,13 +314,13 @@ function EditorArea({ a, onChange }) {
       <Campo etiqueta="Precio" valor={a.precio} min={1000} step={1000} onChange={(v) => onChange({ precio: v })} />
       {a.tipo === 'ZONA_NUMERADA'
         ? <><Campo etiqueta="Filas" valor={a.filas} min={1} max={26} onChange={(v) => onChange({ filas: v })} /><Campo etiqueta="Sillas por fila" valor={a.columnas} min={1} max={60} onChange={(v) => onChange({ columnas: v })} /></>
-        : <Campo etiqueta={a.tipo === 'PALCO' ? 'Puestos (2–10)' : 'Aforo'} valor={a.capacidad} min={a.tipo === 'PALCO' ? 2 : 1} max={a.tipo === 'PALCO' ? 10 : 20000} onChange={(v) => onChange({ capacidad: v })} />}
-      {a.tipo === 'PALCO' && <Campo etiqueta="Alto (m)" valor={a.alto} min={1} max={12} step={0.5} onChange={(v) => onChange({ alto: v })} />}
-      <Campo etiqueta="Ancho (m)" valor={a.ancho} min={2} max={200} onChange={(v) => onChange({ ancho: v })} />
+        : <Campo etiqueta={a.tipo === 'PALCO' ? 'Puestos (2–12)' : 'Aforo'} valor={a.capacidad} min={a.tipo === 'PALCO' ? 2 : 1} max={a.tipo === 'PALCO' ? 12 : 20000} onChange={(v) => onChange({ capacidad: v })} />}
+            <Campo etiqueta="Ancho (m)" valor={a.ancho} min={2} max={200} onChange={(v) => onChange({ ancho: v })} />
       <Campo etiqueta="Fondo (m)" valor={a.fondo} min={2} max={200} onChange={(v) => onChange({ fondo: v })} />
       <Campo etiqueta="Giro (°)" valor={Math.round(((a.giro || 0) * 180) / Math.PI)} min={-360} max={360} step={5} onChange={(v) => onChange({ giro: ((Number(v) || 0) * Math.PI) / 180 })} />
       <Campo etiqueta="X" valor={a.x} step={0.5} onChange={(v) => onChange({ x: v })} />
       <Campo etiqueta="Z" valor={a.z} step={0.5} onChange={(v) => onChange({ z: v })} />
+      {onVer && <button type="button" onClick={onVer} className="col-span-3 rounded-lg bg-white/10 py-1.5 text-xs hover:bg-white/20">Ver el escenario desde aquí</button>}
     </div>
   );
 }
