@@ -4,3 +4,5 @@ node_modules
 *.blend1
 dist
 public/uploads/
+
+credenciales-demo.txt

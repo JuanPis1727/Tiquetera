@@ -169,7 +169,7 @@ test('puerta: acepta el QR vigente una sola vez, rechaza capturas viejas y códi
 test('reembolso: anula las boletas, devuelve los puestos y no procede si ya se usaron', async () => {
   assert.equal((await llamar('POST', `/ventas/${compra1.ventaId}/reembolso`, { extra: ADMIN })).status, 409, 'compra1 tiene boletas usadas');
   compra2 = await reservarYComprar(beto, [asientos[2], asientos[3]]);
-  assert.equal((await llamar('POST', `/ventas/${compra2.ventaId}/reembolso`, { token: beto.token })).status, 401, 'un cliente no reembolsa');
+  assert.equal((await llamar('POST', `/ventas/${compra2.ventaId}/reembolso`, { token: beto.token })).status, 403, 'un cliente no reembolsa');
   const r = await llamar('POST', `/ventas/${compra2.ventaId}/reembolso`, { extra: ADMIN });
   assert.equal(r.status, 200); assert.equal((await r.json()).puestosLiberados, 2);
   const estados = await sel('SELECT estado FROM dbo.InventarioAsientos WHERE id IN (:a, :b)', { a: asientos[2], b: asientos[3] });

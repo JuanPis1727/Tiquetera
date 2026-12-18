@@ -107,4 +107,4 @@ async function actualizar(id, { rol, activo }, quien) {
 
 const yo = async (id) => { const [u] = await sel('SELECT id, nombre, email, rol FROM dbo.Usuarios WHERE id = :id AND activo = 1', { id }); return u || null; };
 
-module.exports = { registrar, iniciarSesion, conGoogle, listar, crearPersonal, actualizar, yo, ROLES };
+module.exports = { hashClave, registrar, iniciarSesion, conGoogle, listar, crearPersonal, actualizar, yo, ROLES };

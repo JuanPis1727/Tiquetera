@@ -64,13 +64,18 @@ function soloAdmin(req, res, next) {
   // Sesión de un administrador, o la clave ADMIN_TOKEN (cabecera x-admin-token)
   if (req.usuario?.rol === 'admin') return requiereLogin(req, res, (e) => (e ? next(e) : req.usuario.rol === 'admin' ? next() : next(new ErrorHttp(403, 'No tienes permiso para esto'))));
   const esperado = process.env.ADMIN_TOKEN;
+  const claveValida = () => {
+    const dado = Buffer.from(String(req.headers['x-admin-token'] || ''));
+    const ok = Buffer.from(esperado);
+    return dado.length === ok.length && crypto.timingSafeEqual(dado, ok);
+  };
+  // Quien inició sesión con otro rol (cliente, portero…) nunca administra, ni siquiera en desarrollo sin ADMIN_TOKEN
+  if (req.usuario && !(esperado && claveValida())) return next(new ErrorHttp(403, 'No tienes permiso para esto'));
   if (!esperado) {
     if (process.env.NODE_ENV === 'production') return next(new ErrorHttp(403, 'Administración deshabilitada: falta ADMIN_TOKEN en el servidor'));
-    return next();
+    return next(); // desarrollo sin sesión: abierto, para el laboratorio
   }
-  const dado = Buffer.from(String(req.headers['x-admin-token'] || ''));
-  const ok = Buffer.from(esperado);
-  if (dado.length !== ok.length || !crypto.timingSafeEqual(dado, ok)) return next(new ErrorHttp(401, 'Clave de administrador inválida'));
+  if (!claveValida()) return next(new ErrorHttp(401, 'Clave de administrador inválida'));
   next();
 }
 

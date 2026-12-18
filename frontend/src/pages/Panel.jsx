@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import CreadorEvento from './CreadorEvento.jsx';
+import { useSesion } from '../lib/sesion.js';
 import { Configuracion, Ventas } from './PanelGestion.jsx';
 import { FOTO_MAX, FOTO_TIPOS } from '../components/evento/SelectorFoto.jsx';
 
@@ -17,7 +18,10 @@ const fecha = (f) => new Date(f).toLocaleString('es-CO', { dateStyle: 'medium', 
 
 /** Panel del organizador: pestañas para gestionar eventos, recintos y (próximamente) ventas y configuración. */
 export default function Panel() {
-  const [clave, setClave] = useState(() => sessionStorage.getItem(CLAVE_KEY));
+  const [claveGuardada, setClave] = useState(() => sessionStorage.getItem(CLAVE_KEY));
+  // Una cuenta de administrador con sesión iniciada entra sin la clave del organizador (el servidor valida su rol)
+  const esAdmin = useSesion()?.usuario.rol === 'admin';
+  const clave = claveGuardada ?? (esAdmin ? '' : null);
   const [pestana, setPestana] = useState('eventos');
   const [creando, setCreando] = useState(false);
   const [version, setVersion] = useState(0);
