@@ -1,4 +1,6 @@
 import { nombreTribuna } from '../../lib/estados.js';
+import { BotonCuenta } from '../CuentaModal.jsx';
+import { abrirLogin } from '../../lib/sesion.js';
 
 const ETIQUETA = { PERSONALIZADO: 'Concierto', FUTBOL_360: 'Fútbol', CONCIERTO_SUR: 'Concierto · tarima Sur', CONCIERTO_NORTE: 'Concierto · tarima Norte', CONCIERTO_CENTRO: 'Concierto · tarima central' };
 const PRECIOS_MAX = [null, 60000, 100000, 150000, 250000];
@@ -15,7 +17,7 @@ export default function BarraSuperior({ recintos, ubicacionId, onUbicacion, fech
         {!fechas.length && <option value="">Sin eventos publicados</option>}
         {fechas.map((f) => <option key={f.id} value={f.id}>{fmtFecha(f)}</option>)}
       </select>
-      <a href="#/admin" className={`${campo} text-slate-300 hover:bg-slate-700`}>Panel</a>
+      <a href="#/" className={`${campo} text-slate-300 hover:bg-slate-700`}>← Eventos</a>
       {cargando && <span className="text-xs text-slate-400">Cargando fecha…</span>}
       <span className="mx-1 h-6 w-px bg-white/10" />
       <button type="button" onClick={onGeneral} disabled={nivel === 'general'} className={`${campo} hover:bg-slate-700 disabled:opacity-40`}>Vista general</button>
@@ -28,6 +30,7 @@ export default function BarraSuperior({ recintos, ubicacionId, onUbicacion, fech
       <select aria-label="Filtrar por precio" value={filtro.precioMax ?? ''} onChange={(e) => onFiltro({ ...filtro, precioMax: e.target.value ? Number(e.target.value) : null })} className={campo}>
         {PRECIOS_MAX.map((p) => <option key={p ?? 'x'} value={p ?? ''}>{p ? `Hasta $${p.toLocaleString('es-CO')}` : 'Cualquier precio'}</option>)}
       </select>
+      <span className="ml-auto"><BotonCuenta onIngresar={() => abrirLogin()} /></span>
     </header>
   );
 }

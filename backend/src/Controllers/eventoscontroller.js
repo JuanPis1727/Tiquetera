@@ -5,6 +5,8 @@ const eventosAdminService = require('../Services/eventosAdminService');
 const { asyncHandler } = require('../../middleware/middleware');
 
 const eventoId = (req) => Number(req.params.eventoId);
+// Con sesión iniciada, las reservas pertenecen a la cuenta (no a un sessionId elegido por el cliente)
+const sesionDe = (req, dado) => (req.usuario ? `u:${req.usuario.id}` : dado);
 const aceptaGzip = (req) => /\bgzip\b/.test(req.headers['accept-encoding'] || '');
 
 // Envía un cuerpo ya comprimido (o texto plano) sin pasar por el middleware de compresión.
@@ -19,11 +21,11 @@ exports.listar = asyncHandler(async (req, res) => {
 });
 
 exports.mapa3d = asyncHandler(async (req, res) => {
-  enviarJson(res, await eventosService.mapa3d(eventoId(req), req.query.sessionId, aceptaGzip(req)));
+  enviarJson(res, await eventosService.mapa3d(eventoId(req), sesionDe(req, req.query.sessionId), aceptaGzip(req)));
 });
 
 exports.disponibilidad = asyncHandler(async (req, res) => {
-  enviarJson(res, await eventosService.disponibilidad(eventoId(req), req.query.sessionId, aceptaGzip(req)));
+  enviarJson(res, await eventosService.disponibilidad(eventoId(req), sesionDe(req, req.query.sessionId), aceptaGzip(req)));
 });
 
 exports.catalogoRecinto = asyncHandler(async (req, res) => {
@@ -36,16 +38,18 @@ exports.catalogoRecinto = asyncHandler(async (req, res) => {
 
 exports.reservarTemporal = asyncHandler(async (req, res) => {
   const { asientoIds, sessionId } = req.body;
-  res.status(201).json(await reservasService.reservar(eventoId(req), asientoIds, sessionId));
+  res.status(201).json(await reservasService.reservar(eventoId(req), asientoIds, sesionDe(req, sessionId)));
 });
 
 exports.liberarReserva = asyncHandler(async (req, res) => {
   const { sessionId, asientoIds } = req.body;
-  res.json({ liberados: await reservasService.liberarSesion(eventoId(req), sessionId, asientoIds) });
+  res.json({ liberados: await reservasService.liberarSesion(eventoId(req), sesionDe(req, sessionId), asientoIds) });
 });
 
 exports.comprar = asyncHandler(async (req, res) => {
-  res.status(201).json(await ventasService.comprar(eventoId(req), req.body));
+  const [nombre, ...resto] = String(req.usuario.nombre).trim().split(/\s+/);
+  const cliente = { ...req.body.cliente, nombre: req.body.cliente?.nombre || nombre, apellido: req.body.cliente?.apellido || resto.join(' ') || '-', email: req.usuario.email }; // el correo es el de la cuenta
+  res.status(201).json(await ventasService.comprar(eventoId(req), { ...req.body, sessionId: sesionDe(req, req.body.sessionId), cliente, usuarioId: req.usuario.id }));
 });
 
 exports.listarAdmin = asyncHandler(async (_req, res) => { res.json(await eventosAdminService.listarEventosAdmin()); });

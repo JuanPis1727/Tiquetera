@@ -1,7 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { api } from '../api.js';
 import { CODIGO, E, MAX_ASIENTOS } from '../lib/estados.js';
+import { abrirLogin, tokenActual, useSesion } from '../lib/sesion.js';
+
+// Desde la portada se llega con «#/tienda?recinto=ID&evento=ID»: el visor abre directo en ese evento.
+function preseleccion() {
+  const q = new URLSearchParams((window.location.hash.split('?')[1]) || '');
+  const n = (k) => (Number.isInteger(Number(q.get(k))) && Number(q.get(k)) > 0 ? Number(q.get(k)) : null);
+  return { recinto: n('recinto'), evento: n('evento') };
+}
 
 /**
  * Datos del visor: catálogo físico (se descarga UNA vez por recinto), disponibilidad de la fecha elegida
@@ -19,6 +27,8 @@ export function useEstadio() {
   const [version, setVersion] = useState(0);          // sube cada vez que cambia el estado de algún asiento
   const [mias, setMias] = useState(() => new Map());  // idx -> expiraEn (ISO)
   const [compra, setCompra] = useState(null);         // resultado de la última compra
+  const sesion = useSesion();
+  const pre = useRef(preseleccion());                  // se usa una sola vez, al abrir
 
   // Almacenes mutables (no provocan render por sí solos; el render lo dispara `version`).
   const [estadoRef] = useState(() => ({ current: null }));   // Uint8Array alineado con el catálogo
@@ -38,7 +48,7 @@ export function useEstadio() {
     api.recintos().then((lista) => {
       if (!vivo) return;
       setRecintos(lista);
-      const inicial = lista.find((r) => r.tiene3D) || lista[0];
+      const inicial = lista.find((r) => r.id === pre.current.recinto) || lista.find((r) => r.tiene3D) || lista[0];
       if (!inicial) throw new Error('No hay recintos registrados');
       setUbicacionId(inicial.id);
     }).catch((e) => vivo && setError(e.message));
@@ -61,7 +71,9 @@ export function useEstadio() {
         const cat = await api.catalogo(ubicacionId);
         if (!vivo) return;
         setCatalogo(cat);
-        setEventoId(lista[0]?.id ?? null);
+        const pedido = lista.find((f) => f.id === pre.current.evento);
+        pre.current = { recinto: null, evento: null };
+        setEventoId((pedido ?? lista[0])?.id ?? null);
       } catch (e) { if (vivo) setError(e.message); }
     })();
     return () => { vivo = false; };
@@ -106,7 +118,8 @@ export function useEstadio() {
     let vivo = true;
     cargarDisponibilidad(eventoId, catalogo).catch((e) => vivo && setError(e.message));
     return () => { vivo = false; };
-  }, [catalogo, eventoId, cargarDisponibilidad]);
+    // al iniciar o cerrar sesión se recargan las reservas, que pertenecen a la cuenta
+  }, [catalogo, eventoId, cargarDisponibilidad, sesion]);
 
   const cargando = eventoId != null && disp?.evento?.id !== eventoId;
 
@@ -179,7 +192,11 @@ export function useEstadio() {
 
   const reservar = useCallback(async (idxs) => {
     if (!idxs.length) return;
-    if (miasRef.current.size + idxs.length > MAX_ASIENTOS) return avisar(`Máximo ${MAX_ASIENTOS} puestos por compra`);
+    if (!tokenActual()) return abrirLogin('Inicia sesión para reservar tus puestos. Mientras tanto puedes seguir explorando el estadio.');
+    // el tope por compra no cuenta los puestos de palco: un palco se puede llevar completo
+    const cuenta = (i) => (i >= extras.current.n && extras.current.info[i - extras.current.n]?.tipo === 'PALCO' ? 0 : 1);
+    const actuales = [...miasRef.current.keys()].reduce((t, i) => t + cuenta(i), 0);
+    if (actuales + idxs.reduce((t, i) => t + cuenta(i), 0) > MAX_ASIENTOS) return avisar(`Máximo ${MAX_ASIENTOS} puestos por compra (sin contar palcos)`);
     try {
       const r = await api.reservar(eventoId, idxs.map(invDe));
       setMias((m) => { const nm = new Map(m); idxs.forEach((i) => nm.set(i, r.expiraEn)); return nm; });
@@ -189,7 +206,7 @@ export function useEstadio() {
       avisar(e.status === 409 ? 'Ese puesto acaba de ser tomado por otra persona.' : e.message);
       cargarDisponibilidad(eventoId, catalogo).catch(() => {});
     }
-  }, [eventoId, catalogo, invDe, bump, avisar, cargarDisponibilidad, estadoRef, miasRef]);
+  }, [eventoId, catalogo, invDe, bump, avisar, cargarDisponibilidad, estadoRef, miasRef, extras]);
   const seleccionar = useCallback((idx) => reservar([idx]), [reservar]);
 
   const liberar = useCallback(async (idx) => {

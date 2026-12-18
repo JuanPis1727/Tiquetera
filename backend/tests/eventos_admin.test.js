@@ -14,6 +14,17 @@ const H = { 'Content-Type': 'application/json', 'x-admin-token': 'clave-de-prueb
 const post = (body, headers = H) => fetch(`${API}/eventos`, { method: 'POST', headers, body: JSON.stringify(body) });
 const manana = () => new Date(Date.now() + 7 * 864e5).toISOString();
 const creados = [];
+// Reservar exige sesión: una cuenta de cliente por cada sessionId de prueba (se borran al terminar)
+const tokens = require('../src/Services/tokens');
+const cuentas = new Map(); let contador = 0;
+async function conSesion(sessionId) {
+  if (!cuentas.has(sessionId)) {
+    const e = `admin-${process.pid}-${Date.now()}-${contador++}@eventosadmin.test`;
+    const [u] = await sequelize.query("INSERT INTO dbo.Usuarios (nombre, email, passwordHash, rol) OUTPUT inserted.id, inserted.nombre, inserted.email, inserted.rol VALUES ('Prueba Admin', :e, NULL, 'cliente')", { replacements: { e }, type: 'SELECT', logging: false });
+    cuentas.set(sessionId, u);
+  }
+  return { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tokens.firmar(cuentas.get(sessionId)) };
+}
 let UB, sectores;
 
 test.before(async () => {
@@ -23,6 +34,7 @@ test.before(async () => {
 });
 test.after(async () => {
   for (const id of creados) await fetch(`${API}/eventos/${id}`, { method: 'DELETE', headers: H }).catch(() => {});
+  await sequelize.query("DELETE FROM dbo.Usuarios WHERE email LIKE '%@eventosadmin.test'", { logging: false });
   await apagar();
 });
 
@@ -105,7 +117,7 @@ test('concierto con tarima propia: inventario completo, sectores ocultos y preci
   }
   // un asiento oculto no se puede reservar
   const [{ id: oculto }] = await sequelize.query("SELECT TOP 1 id FROM dbo.InventarioAsientos WHERE eventoId = :e AND estado = 'oculto_escenario'", { replacements: { e: ev.id }, type: 'SELECT', logging: false });
-  const rr = await fetch(`${API}/eventos/${ev.id}/reservar-temporal`, { method: 'POST', headers: H, body: JSON.stringify({ sessionId: 'sesion-admin-prueba', asientoIds: [oculto] }) });
+  const rr = await fetch(`${API}/eventos/${ev.id}/reservar-temporal`, { method: 'POST', headers: await conSesion('sesion-admin-prueba'), body: JSON.stringify({ sessionId: 'sesion-admin-prueba', asientoIds: [oculto] }) });
   assert.equal(rr.status, 409);
 });
 
@@ -147,7 +159,7 @@ test('áreas: validaciones de zonas y palcos', async () => {
     [[area({ tipo: 'OTRA' })], /tipo/],
     [[area({ capacidad: 0 })], /capacidad/],
     [[area({ capacidad: 50000 })], /capacidad/],
-    [[area({ tipo: 'PALCO', capacidad: 13 })], /capacidad/],
+    [[area({ tipo: 'PALCO', capacidad: 501 })], /capacidad/],
     [[area({ precio: 10 })], /precio/],
     [[area({ color: 'rojo' })], /color/],
     [[area(), area()], /repetido/],
@@ -189,18 +201,18 @@ test('áreas: zona general, numerada y palco se crean, se reservan y se liberan 
 
   // reservar 2 de la zona general + 1 silla numerada: el flujo es el mismo de cualquier puesto
   const ids = [gen.inventarioId[0], gen.inventarioId[1], num.inventarioId[5]];
-  const rr = await fetch(`${API}/eventos/${ev.id}/reservar-temporal`, { method: 'POST', headers: H, body: JSON.stringify({ sessionId: 'sesion-areas-1', asientoIds: ids }) });
+  const rr = await fetch(`${API}/eventos/${ev.id}/reservar-temporal`, { method: 'POST', headers: await conSesion('sesion-areas-1'), body: JSON.stringify({ sessionId: 'sesion-areas-1', asientoIds: ids }) });
   assert.equal(rr.status, 201);
   assert.equal((await rr.json()).total, 90000 * 2 + 150000);
 
   // otra sesión ve esas unidades ocupadas y no puede tomarlas
   const d2 = await (await fetch(`${API}/eventos/${ev.id}/disponibilidad?sessionId=sesion-areas-2`)).json();
   for (const id of ids) assert.ok(d2.noDisponibles.reservado.includes(id));
-  const choque = await fetch(`${API}/eventos/${ev.id}/reservar-temporal`, { method: 'POST', headers: H, body: JSON.stringify({ sessionId: 'sesion-areas-2', asientoIds: [ids[0]] }) });
+  const choque = await fetch(`${API}/eventos/${ev.id}/reservar-temporal`, { method: 'POST', headers: await conSesion('sesion-areas-2'), body: JSON.stringify({ sessionId: 'sesion-areas-2', asientoIds: [ids[0]] }) });
   assert.equal(choque.status, 409);
 
   // liberar
-  const lib = await fetch(`${API}/eventos/${ev.id}/reservar-temporal`, { method: 'DELETE', headers: H, body: JSON.stringify({ sessionId: 'sesion-areas-1' }) });
+  const lib = await fetch(`${API}/eventos/${ev.id}/reservar-temporal`, { method: 'DELETE', headers: await conSesion('sesion-areas-1'), body: JSON.stringify({ sessionId: 'sesion-areas-1' }) });
   assert.ok(lib.status < 300);
   const d3 = await (await fetch(`${API}/eventos/${ev.id}/disponibilidad?sessionId=sesion-areas-2`)).json();
   assert.equal(d3.noDisponibles.reservado.length, 0);
@@ -247,4 +259,24 @@ test('una zona o palco no puede cruzarse con la tarima ni con su pasarela', asyn
   const al_lado = await post({ ...base(), tarima: t, areas: [area(0, 14)] }); // pasada la pasarela
   assert.equal(al_lado.status, 201);
   creados.push((await al_lado.json()).id);
+});
+
+test('foto de portada: se sube, aparece en la cartelera, rechaza lo que no es imagen y se borra con el evento', async () => {
+  const r = await post(base());
+  assert.equal(r.status, 201);
+  const { id } = await r.json(); creados.push(id);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const put = (cuerpo, tipo = 'image/png', h = H) => fetch(`${API}/eventos/${id}/imagen`, { method: 'PUT', headers: { ...h, 'Content-Type': tipo }, body: cuerpo });
+  assert.equal((await put(png, 'image/png', {})).status, 401, 'sin clave de administrador no se sube');
+  assert.equal((await put(Buffer.from('<html>no soy imagen</html> relleno relleno'), 'image/png')).status, 415, 'el contenido manda, no el tipo declarado');
+  const ok = await put(png);
+  assert.equal(ok.status, 200);
+  const { imagenUrl } = await ok.json();
+  assert.match(imagenUrl, /^\/uploads\/eventos\/\d+-[0-9a-f]{12}\.png$/);
+  const archivo = await fetch(`http://localhost:3101${imagenUrl}`);
+  assert.equal(archivo.status, 200); assert.equal(archivo.headers.get('content-type'), 'image/png');
+  const lista = await (await fetch(`${API}/portada`)).json();
+  assert.equal(lista.find((e) => e.id === id)?.imagenUrl, imagenUrl);
+  assert.equal((await fetch(`${API}/eventos/${id}/imagen`, { method: 'DELETE', headers: H })).status, 204);
+  assert.equal((await fetch(`http://localhost:3101${imagenUrl}`)).status, 404, 'al quitar la foto se borra el archivo');
 });

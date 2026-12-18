@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { cop, nombreTribuna } from '../../lib/estados.js';
 import Temporizador from './Temporizador.jsx';
+import { useSesion } from '../../lib/sesion.js';
 
 export default function ResumenCompra({ extras, catalogo, precio, mias, onQuitar, onVolar, onVence, onComprar, compra, onCerrarCompra }) {
   const [modal, setModal] = useState(false);
-  const [form, setForm] = useState({ nombre: '', apellido: '', email: '' });
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState(null);
+  const cuenta = useSesion()?.usuario;
   const a = catalogo.asientos;
   const sectorPorId = new Map(catalogo.sectores.map((s) => [s.id, s]));
   const n = a.id.length;
@@ -18,7 +19,7 @@ export default function ResumenCompra({ extras, catalogo, precio, mias, onQuitar
   const enviar = async (e) => {
     e.preventDefault();
     setEnviando(true); setError(null);
-    try { await onComprar(form); setModal(false); } catch (err) { setError(err.detalle ? `${err.message}` : err.message); } finally { setEnviando(false); }
+    try { await onComprar({}); setModal(false); } catch (err) { setError(err.detalle ? `${err.message}` : err.message); } finally { setEnviando(false); }
   };
 
   return (
@@ -53,13 +54,10 @@ export default function ResumenCompra({ extras, catalogo, precio, mias, onQuitar
       {modal && (
         <div className="pointer-events-auto fixed inset-0 z-30 grid place-items-center bg-black/60 p-4">
           <form onSubmit={enviar} className="w-full max-w-sm space-y-3 rounded-2xl border border-white/10 bg-slate-900 p-6">
-            <h3 className="text-lg font-semibold">Datos del comprador</h3>
+            <h3 className="text-lg font-semibold">Confirmar compra</h3>
+            <div className="rounded-lg bg-white/5 px-3 py-2 text-sm"><div className="text-xs uppercase tracking-wide text-slate-400">Comprador</div>{cuenta?.nombre}<div className="text-xs text-slate-400">{cuenta?.email}</div></div>
+            <p className="text-xs text-slate-400">Las boletas quedan en tu cuenta, con un código QR que se renueva cada 30 segundos.</p>
             <p className="text-xs text-amber-300">Modo demostración: no se realiza ningún cobro real.</p>
-            {['nombre', 'apellido', 'email'].map((k) => (
-              <input key={k} required type={k === 'email' ? 'email' : 'text'} placeholder={k[0].toUpperCase() + k.slice(1)} value={form[k]}
-                onChange={(e) => setForm({ ...form, [k]: e.target.value })}
-                className="w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm outline-none focus:border-emerald-400" />
-            ))}
             {error && <p className="text-sm text-red-400">{error}</p>}
             <div className="flex gap-2 pt-1">
               <button type="button" onClick={() => setModal(false)} className="flex-1 rounded-lg bg-white/10 py-2 text-sm hover:bg-white/20">Cancelar</button>
@@ -76,9 +74,8 @@ export default function ResumenCompra({ extras, catalogo, precio, mias, onQuitar
           <div className="w-full max-w-md space-y-3 rounded-2xl border border-emerald-400/30 bg-slate-900 p-6">
             <h3 className="text-xl font-semibold text-emerald-300">¡Compra confirmada!</h3>
             <p className="text-sm text-slate-300">Venta #{compra.ventaId} · {cop(compra.total)}</p>
-            <ul className="max-h-48 space-y-1 overflow-y-auto text-xs text-slate-400">
-              {compra.boletos.map((b) => <li key={b.codigo} className="font-mono">Boleto {b.codigo}</li>)}
-            </ul>
+            <p className="text-sm text-slate-300">{compra.boletos.length} boleta{compra.boletos.length === 1 ? '' : 's'} en tu cuenta, cada una con su QR.</p>
+            <a href="#/boletos" className="block w-full rounded-lg border border-emerald-400/40 py-2 text-center font-semibold text-emerald-300 hover:bg-emerald-500/10">Ver mis boletas y QR</a>
             <button type="button" onClick={onCerrarCompra} className="w-full rounded-lg bg-emerald-500 py-2 font-semibold text-slate-950 hover:bg-emerald-400">Listo</button>
           </div>
         </div>

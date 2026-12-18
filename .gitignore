@@ -3,3 +3,4 @@ node_modules
 *.blend
 *.blend1
 dist
+public/uploads/

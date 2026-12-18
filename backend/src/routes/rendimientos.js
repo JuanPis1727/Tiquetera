@@ -1,0 +1,10 @@
+const { Router } = require('express');
+const { body, param, query } = require('express-validator');
+const { asyncHandler, validar, soloAdmin, requiereLogin, requiereRol } = require('../../middleware/middleware');
+const router = Router();
+const id = (n = 'id') => param(n).isInt({ min: 1 }).toInt();
+const s = require('../Services/rendimientoService');
+router.use(soloAdmin);
+router.get('/', asyncHandler(async (_req, res) => { res.json(await s.listar()); }));
+router.post('/:eventoId/calcular', id('eventoId'), validar, asyncHandler(async (req, res) => { res.json(await s.calcular(req.params.eventoId)); }));
+module.exports = router;

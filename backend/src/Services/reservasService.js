@@ -38,14 +38,21 @@ async function reservar(eventoId, asientoIds, sessionId) {
       throw new ErrorHttp(409, 'Algunos asientos ya no están disponibles', { noDisponibles: ocupados.map((a) => a.id) });
     }
     // Tope por sesión: lo ya reservado por esta sesión (fuera de la petición) + lo nuevo.
+    // Los puestos de palco no cuentan: el palco se puede comprar completo, tenga los puestos que tenga.
     const [{ n }] = await sequelize.query(
       `SELECT COUNT(*) AS n FROM dbo.InventarioAsientos a JOIN dbo.Secciones s ON s.id = a.seccionId
-        WHERE s.eventoId = :eventoId AND a.estado = 'reservado' AND a.ReservadoPorSessionId = :sid
+          LEFT JOIN dbo.EventoArea ar ON ar.id = s.AreaId
+        WHERE s.eventoId = :eventoId AND a.estado = 'reservado' AND a.ReservadoPorSessionId = :sid AND COALESCE(ar.tipo, '') <> 'PALCO'
           AND a.BloqueoExpiraEn > SYSUTCDATETIME() AND a.id NOT IN (:ids)`,
       { replacements: { eventoId, sid: sessionId, ids }, type: Q.SELECT, transaction: t, logging: false },
     );
-    if (n + ids.length > MAX_ASIENTOS_POR_SESION) {
-      throw new ErrorHttp(422, `Máximo ${MAX_ASIENTOS_POR_SESION} asientos por compra`);
+    const [{ nuevos }] = await sequelize.query(
+      `SELECT COUNT(*) AS nuevos FROM dbo.InventarioAsientos a JOIN dbo.Secciones s ON s.id = a.seccionId
+          LEFT JOIN dbo.EventoArea ar ON ar.id = s.AreaId WHERE a.id IN (:ids) AND COALESCE(ar.tipo, '') <> 'PALCO'`,
+      { replacements: { ids }, type: Q.SELECT, transaction: t, logging: false },
+    );
+    if (n + nuevos > MAX_ASIENTOS_POR_SESION) {
+      throw new ErrorHttp(422, `Máximo ${MAX_ASIENTOS_POR_SESION} asientos por compra (sin contar palcos completos)`);
     }
     await sequelize.query(
       `UPDATE dbo.InventarioAsientos

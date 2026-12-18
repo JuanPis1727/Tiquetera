@@ -35,7 +35,34 @@ const manejarErrores = (err, _req, res, _next) => {
 // Acceso de organizador (crear/eliminar eventos). Con ADMIN_TOKEN definido exige la cabecera x-admin-token;
 // sin él solo se permite fuera de producción (desarrollo). Aún no hay inicio de sesión de usuarios.
 const crypto = require('crypto');
-function soloAdmin(req, _res, next) {
+const tokens = require('../src/Services/tokens');
+
+/** Si llega un token válido en Authorization: Bearer, deja el usuario en req.usuario; si no, sigue como visitante. */
+function autenticar(req, _res, next) {
+  const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+  const p = m ? tokens.verificar(m[1]) : null;
+  if (p) req.usuario = { id: p.id, rol: p.rol, email: p.email, nombre: p.nombre };
+  next();
+}
+
+/** Exige sesión iniciada (y cuenta activa). */
+async function requiereLogin(req, _res, next) {
+  try {
+    if (!req.usuario) return next(new ErrorHttp(401, 'Inicia sesión para continuar'));
+    const sequelize = require('../config/db.config');
+    const [u] = await sequelize.query('SELECT rol, activo FROM dbo.Usuarios WHERE id = :id', { replacements: { id: req.usuario.id }, type: sequelize.QueryTypes.SELECT, logging: false });
+    if (!u || !u.activo) return next(new ErrorHttp(401, 'La cuenta no existe o está desactivada'));
+    req.usuario.rol = u.rol; // el rol vigente manda sobre el del token
+    next();
+  } catch (e) { next(e); }
+}
+
+/** Exige sesión con uno de los roles dados. */
+const requiereRol = (...roles) => [requiereLogin, (req, _res, next) => (roles.includes(req.usuario.rol) ? next() : next(new ErrorHttp(403, 'No tienes permiso para esto')))];
+
+function soloAdmin(req, res, next) {
+  // Sesión de un administrador, o la clave ADMIN_TOKEN (cabecera x-admin-token)
+  if (req.usuario?.rol === 'admin') return requiereLogin(req, res, (e) => (e ? next(e) : req.usuario.rol === 'admin' ? next() : next(new ErrorHttp(403, 'No tienes permiso para esto'))));
   const esperado = process.env.ADMIN_TOKEN;
   if (!esperado) {
     if (process.env.NODE_ENV === 'production') return next(new ErrorHttp(403, 'Administración deshabilitada: falta ADMIN_TOKEN en el servidor'));
@@ -47,4 +74,4 @@ function soloAdmin(req, _res, next) {
   next();
 }
 
-module.exports = { ErrorHttp, asyncHandler, validar, noEncontrado, manejarErrores, soloAdmin };
+module.exports = { ErrorHttp, asyncHandler, validar, noEncontrado, manejarErrores, soloAdmin, autenticar, requiereLogin, requiereRol };

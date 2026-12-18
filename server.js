@@ -8,7 +8,7 @@ const morgan = require('morgan');
 const sequelize = require('./backend/config/db.config');
 const realtime = require('./backend/src/realtime/socket');
 const reservas = require('./backend/src/Services/reservasService');
-const { noEncontrado, manejarErrores } = require('./backend/middleware/middleware');
+const { noEncontrado, manejarErrores, autenticar } = require('./backend/middleware/middleware');
 
 const PORT = Number(process.env.PORT || 3000);
 const CORS_ORIGIN = (process.env.CORS_ORIGIN || 'http://localhost:5173').split(',');
@@ -24,7 +24,23 @@ app.get('/api/salud', async (_req, res) => {
   await sequelize.query('SELECT 1', { logging: false });
   res.json({ ok: true });
 });
+app.use('/api', autenticar); // si llega un token válido, req.usuario queda disponible; sin token se navega como visitante
+app.use('/api/auth', require('./backend/src/routes/auth'));
+app.use('/api/portada', require('./backend/src/routes/portada'));
 app.use('/api/eventos', require('./backend/src/routes/Eventos'));
+app.use('/api/boletos', require('./backend/src/routes/boletos'));
+app.use('/api/accesos', require('./backend/src/routes/logAcceso'));
+app.use('/api/ventas', require('./backend/src/routes/ventas'));
+app.use('/api/metricas', require('./backend/src/routes/metricas'));
+app.use('/api/usuarios', require('./backend/src/routes/usuarios'));
+app.use('/api/clientes', require('./backend/src/routes/clientes'));
+app.use('/api/personal', require('./backend/src/routes/personal'));
+app.use('/api/nominas', require('./backend/src/routes/nominas'));
+app.use('/api/rendimientos', require('./backend/src/routes/rendimientos'));
+app.use('/api/ingresos', require('./backend/src/routes/ingresos'));
+app.use('/api/reportes', require('./backend/src/routes/reportes'));
+app.use('/api/inventario', require('./backend/src/routes/inventario'));
+app.use('/api/secciones', require('./backend/src/routes/secciones'));
 app.use('/api/recintos', require('./backend/src/routes/ubicaciones'));
 app.use('/api/concierge', require('./backend/src/routes/concierge'));
 app.use(express.static(path.join(__dirname, 'public'))); // /models/*.glb, /data/*.json

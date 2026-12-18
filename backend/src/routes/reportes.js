@@ -1,0 +1,10 @@
+const { Router } = require('express');
+const { body, param, query } = require('express-validator');
+const { asyncHandler, validar, soloAdmin, requiereLogin, requiereRol } = require('../../middleware/middleware');
+const router = Router();
+const id = (n = 'id') => param(n).isInt({ min: 1 }).toInt();
+const s = require('../Services/reportesService');
+router.use(soloAdmin);
+router.get('/', asyncHandler(async (_req, res) => { res.json(await s.listar()); }));
+router.post('/', body('periodo').matches(/^\d{4}-(0[1-9]|1[0-2])$/).withMessage('periodo debe ser AAAA-MM'), validar, asyncHandler(async (req, res) => { res.status(201).json(await s.generar(req.body.periodo)); }));
+module.exports = router;

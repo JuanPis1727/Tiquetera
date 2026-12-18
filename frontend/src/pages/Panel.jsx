@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import CreadorEvento from './CreadorEvento.jsx';
+import { Configuracion, Ventas } from './PanelGestion.jsx';
+import { FOTO_MAX, FOTO_TIPOS } from '../components/evento/SelectorFoto.jsx';
 
 const CLAVE_KEY = 'tiquetera.claveAdmin';
 const PESTANAS = [
   { id: 'eventos', titulo: 'Eventos' },
   { id: 'recintos', titulo: 'Recintos' },
-  { id: 'ventas', titulo: 'Ventas', pronto: true },
-  { id: 'config', titulo: 'Configuración', pronto: true },
+  { id: 'ventas', titulo: 'Ventas' },
+  { id: 'config', titulo: 'Configuración' },
 ];
 const campo = 'w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm outline-none focus:border-emerald-400';
 const TIPO = { PERSONALIZADO: 'Concierto', FUTBOL_360: 'Fútbol', CONCIERTO_SUR: 'Concierto', CONCIERTO_NORTE: 'Concierto', CONCIERTO_CENTRO: 'Concierto' };
@@ -45,6 +47,8 @@ export default function Panel() {
       <main className="flex-1 overflow-y-auto p-5">
         {pestana === 'eventos' && <Eventos clave={clave} version={version} onNuevo={() => setCreando(true)} onClaveInvalida={salir} />}
         {pestana === 'recintos' && <Recintos />}
+        {pestana === 'ventas' && <Ventas clave={clave} />}
+        {pestana === 'config' && <Configuracion clave={clave} />}
         {PESTANAS.find((p) => p.id === pestana)?.pronto && (
           <div className="grid h-64 place-items-center rounded-2xl border border-dashed border-white/10 text-center text-slate-400">
             <div><div className="text-lg font-medium text-slate-200">{PESTANAS.find((p) => p.id === pestana).titulo}</div><p className="mt-1 text-sm">Esta sección se construye en la siguiente fase.</p></div>
@@ -93,6 +97,12 @@ function Eventos({ clave, version, onNuevo, onClaveInvalida }) {
     return () => { vivo = false; };
   }, [clave, version, n, onClaveInvalida]);
 
+  const cambiarFoto = async (id, ev) => {
+    const f = ev.target.files?.[0]; ev.target.value = '';
+    if (!f) return;
+    if (!FOTO_TIPOS.includes(f.type) || f.size > FOTO_MAX) { setError('La foto debe ser JPG, PNG o WebP de máximo 4 MB.'); return; }
+    try { await api.subirImagen(id, f, clave); setN((x) => x + 1); } catch (err) { setError(err.message); }
+  };
   const eliminar = useCallback(async (id) => {
     try { await api.eliminarEvento(id, clave); setBorrando(null); setN((x) => x + 1); }
     catch (e) { setError(e.status === 409 ? 'No se puede eliminar: el evento ya tiene boletos vendidos.' : e.message); setBorrando(null); }
@@ -125,7 +135,15 @@ function Eventos({ clave, version, onNuevo, onClaveInvalida }) {
               const pct = e.aforo ? Math.round((e.vendidos / e.aforo) * 100) : 0;
               return (
                 <tr key={e.id} className="hover:bg-white/5">
-                  <td className="px-4 py-2.5 font-medium">{e.nombre}</td>
+                  <td className="px-4 py-2.5 font-medium">
+                    <div className="flex items-center gap-3">
+                      <label className="group relative block h-10 w-16 shrink-0 cursor-pointer overflow-hidden rounded-md border border-white/10 bg-white/5" title="Cambiar la foto de la cartelera">
+                        {e.imagenUrl ? <img src={e.imagenUrl} alt={`Foto de ${e.nombre}`} className="h-full w-full object-cover" /> : <span className="grid h-full place-items-center text-[10px] text-slate-400">+ foto</span>}
+                        <input type="file" accept={FOTO_TIPOS.join(',')} className="sr-only" aria-label={`Foto de ${e.nombre}`} onChange={(ev) => cambiarFoto(e.id, ev)} />
+                      </label>
+                      <span>{e.nombre}</span>
+                    </div>
+                  </td>
                   <td className="px-4 py-2.5 text-slate-300">{e.recinto} · {e.ciudad}</td>
                   <td className="px-4 py-2.5 text-slate-300">{fecha(e.fechaInicio)}</td>
                   <td className="px-4 py-2.5 text-slate-300">{TIPO[e.tipoEscenario] ?? e.tipoEscenario}</td>

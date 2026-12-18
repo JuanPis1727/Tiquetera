@@ -20,14 +20,14 @@ async function listarRecintos() {
 // Panel de administración: todos los eventos (cualquier estado) con su ocupación.
 async function listarEventosAdmin() {
   return sel(
-    `SELECT e.id, e.nombre, e.estado, e.fechaInicio, e.TipoEscenario AS tipoEscenario, u.id AS ubicacionId, u.nombre AS recinto, u.ciudad,
+    `SELECT e.id, e.nombre, e.estado, e.fechaInicio, e.ImagenUrl AS imagenUrl, e.TipoEscenario AS tipoEscenario, u.id AS ubicacionId, u.nombre AS recinto, u.ciudad,
             SUM(CASE WHEN i.estado IN ('disponible','reservado','vendido') THEN 1 ELSE 0 END) AS aforo,
             SUM(CASE WHEN i.estado = 'vendido' THEN 1 ELSE 0 END) AS vendidos,
             SUM(CASE WHEN i.estado = 'reservado' THEN 1 ELSE 0 END) AS reservados
        FROM dbo.Eventos e
        JOIN dbo.UbicacionesEvento u ON u.id = e.ubicacionId
        LEFT JOIN dbo.InventarioAsientos i ON i.eventoId = e.id
-      GROUP BY e.id, e.nombre, e.estado, e.fechaInicio, e.TipoEscenario, u.id, u.nombre, u.ciudad
+      GROUP BY e.id, e.nombre, e.estado, e.fechaInicio, e.ImagenUrl, e.TipoEscenario, u.id, u.nombre, u.ciudad
       ORDER BY e.fechaInicio DESC, e.id DESC`);
 }
 
@@ -52,7 +52,7 @@ function validarTarima(t) {
 }
 
 const TIPOS_AREA = ['ZONA_GENERAL', 'ZONA_NUMERADA', 'PALCO'];
-const MAX_AREAS = 30, MAX_AFORO_ZONA = 20_000, MAX_PUESTOS_PALCO = 12;
+const MAX_AREAS = 30, MAX_AFORO_ZONA = 20_000, MAX_PUESTOS_PALCO = 500; // sin tope de negocio: cada palco define sus puestos (500 es solo un límite técnico)
 
 
 // ── Choque de una zona/palco con la tarima, su pasarela o su isla (las sillas que queden debajo no se verían) ──
@@ -218,7 +218,9 @@ async function eliminarEvento(eventoId) {
   if (!ev) throw new ErrorHttp(404, 'Evento no encontrado');
   const [{ n }] = await sel('SELECT COUNT(*) AS n FROM dbo.BoletosEmitidos b JOIN dbo.InventarioAsientos a ON a.id = b.asientoId WHERE a.eventoId = :e', { e: eventoId });
   if (n > 0) throw new ErrorHttp(409, 'El evento ya tiene boletos emitidos: no se puede eliminar');
+  const [{ ImagenUrl }] = await sel('SELECT ImagenUrl FROM dbo.Eventos WHERE id = :e', { e: eventoId });
   await borrarEvento(eventoId);
+  require('./imagenesService').quitarArchivo(ImagenUrl);
 }
 
 module.exports = { listarEventosAdmin, listarRecintos, crearEvento, eliminarEvento };

@@ -20,10 +20,13 @@ const PRESETS = [['SUR', 'Sur'], ['NORTE', 'Norte'], ['ORIENTAL', 'Oriental'], [
 const fechaLocalMin = () => { const d = new Date(Date.now() + 36e5); d.setMinutes(0, 0, 0); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
 
 /** Asistente para crear un evento: recinto → datos → tarima (conciertos) → precios por localidad → resumen. */
+import SelectorFoto from './SelectorFoto.jsx';
+
 export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicacion, catalogo, sinModelo, onBorrador, registrarSeleccion, verDesde, onCerrar, onCreado }) {
   const [paso, setPaso] = useState(0);
   const [busqueda, setBusqueda] = useState('');
   const [datos, setDatos] = useState({ nombre: '', tipo: 'CONCIERTO', fecha: '', descripcion: '' });
+  const [foto, setFoto] = useState(null);     // archivo de la portada (opcional)
   const [tarima, setTarima] = useState(null);
   const [manual, setManual] = useState(null); // null = sectores ocultos sugeridos; Set = ajustados a mano
   const [catPrevio, setCatPrevio] = useState(null);
@@ -107,6 +110,10 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
         areas: esConcierto ? areas.map((a) => ({ ...a, nombre: a.nombre.trim() })) : undefined,
         precios: localidades.map((l) => ({ tribuna: l.tribuna, precio: Number(precios[l.tribuna]) })),
       }, clave);
+      if (foto) {
+        try { await api.subirImagen(r.id, foto, clave); }
+        catch (e) { window.alert(`El evento se creó, pero la foto no se pudo subir (${e.message}). Puedes cambiarla desde el panel, en la lista de eventos.`); }
+      }
       onCreado(r.id);
     } catch (e) {
       setError(e.detalle?.length ? `${e.message}: ${e.detalle.map((d) => d.msg).join(', ')}` : e.message);
@@ -164,6 +171,7 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
               </div></div>
             <div><label className={etiqueta} htmlFor="ev-fecha">Fecha y hora</label>
               <input id="ev-fecha" type="datetime-local" min={fechaLocalMin()} className={campo} value={datos.fecha} onChange={(e) => setDatos({ ...datos, fecha: e.target.value })} /></div>
+            <div><span className={etiqueta}>Foto de la cartelera (opcional)</span><SelectorFoto archivo={foto} onArchivo={setFoto} /></div>
             <div><label className={etiqueta} htmlFor="ev-desc">Descripción (opcional)</label>
               <textarea id="ev-desc" rows={2} maxLength={1000} className={campo} value={datos.descripcion} onChange={(e) => setDatos({ ...datos, descripcion: e.target.value })} /></div>
           </>
@@ -314,7 +322,7 @@ function EditorArea({ a, onChange, onVer, choca }) {
       <Campo etiqueta="Precio" valor={a.precio} min={1000} step={1000} onChange={(v) => onChange({ precio: v })} />
       {a.tipo === 'ZONA_NUMERADA'
         ? <><Campo etiqueta="Filas" valor={a.filas} min={1} max={26} onChange={(v) => onChange({ filas: v })} /><Campo etiqueta="Sillas por fila" valor={a.columnas} min={1} max={60} onChange={(v) => onChange({ columnas: v })} /></>
-        : <Campo etiqueta={a.tipo === 'PALCO' ? 'Puestos (2–12)' : 'Aforo'} valor={a.capacidad} min={a.tipo === 'PALCO' ? 2 : 1} max={a.tipo === 'PALCO' ? 12 : 20000} onChange={(v) => onChange({ capacidad: v })} />}
+        : <Campo etiqueta={a.tipo === 'PALCO' ? 'Puestos del palco' : 'Aforo'} valor={a.capacidad} min={a.tipo === 'PALCO' ? 2 : 1} max={a.tipo === 'PALCO' ? 500 : 20000} onChange={(v) => onChange({ capacidad: v })} />}
             <Campo etiqueta="Ancho (m)" valor={a.ancho} min={2} max={200} onChange={(v) => onChange({ ancho: v })} />
       <Campo etiqueta="Fondo (m)" valor={a.fondo} min={2} max={200} onChange={(v) => onChange({ fondo: v })} />
       <Campo etiqueta="Giro (°)" valor={Math.round(((a.giro || 0) * 180) / Math.PI)} min={-360} max={360} step={5} onChange={(v) => onChange({ giro: ((Number(v) || 0) * Math.PI) / 180 })} />

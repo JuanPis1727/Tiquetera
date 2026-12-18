@@ -13,7 +13,21 @@ const { iniciar, apagar } = require('../../server');
 
 const BASE = 'http://localhost:3100/api/eventos';
 const sid = (n) => `sesion-prueba-${n}-${Date.now()}`;
-const post = (url, body, method = 'POST') => fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const tokens = require('../src/Services/tokens');
+// Reservar y comprar exigen sesión: cada sessionId de la prueba es una cuenta de cliente distinta (comprador concurrente)
+const cuentas = new Map(); let contador = 0;
+async function cabeceras(sessionId) {
+  if (!sessionId) return {};
+  let t = cuentas.get(sessionId);
+  if (!t) {
+    const n = ++contador;
+    const [u] = await sequelize.query("INSERT INTO dbo.Usuarios (nombre, email, passwordHash, rol) OUTPUT inserted.id, inserted.nombre, inserted.email, inserted.rol VALUES (:n, :e, NULL, 'cliente')",
+      { replacements: { n: 'Prueba Automatica ' + n, e: n + '-' + Date.now() + '@fase2.test' }, type: 'SELECT', logging: false });
+    t = tokens.firmar(u); cuentas.set(sessionId, t);
+  }
+  return { Authorization: 'Bearer ' + t };
+}
+const post = async (url, body, method = 'POST') => fetch(url, { method, headers: { 'Content-Type': 'application/json', ...(await cabeceras(body.sessionId)) }, body: JSON.stringify(body) });
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 let EV, EV_SUR, UB, ids, socket;
 
@@ -32,8 +46,9 @@ test.after(async () => {
   // limpieza de todo lo que crearon las pruebas
   await sequelize.query(`DELETE FROM dbo.BoletosEmitidos WHERE asientoId IN (:ids);
     DELETE FROM dbo.PagosTokenizados WHERE token LIKE 'tok_prueba%';
-    DELETE FROM dbo.Ventas WHERE clienteId IN (SELECT id FROM dbo.Clientes WHERE email = 'prueba@tiquetera.test') AND id NOT IN (SELECT ventaId FROM dbo.BoletosEmitidos);
-    DELETE FROM dbo.Clientes WHERE email = 'prueba@tiquetera.test' AND id NOT IN (SELECT clienteId FROM dbo.Ventas);
+    DELETE FROM dbo.Ventas WHERE clienteId IN (SELECT id FROM dbo.Clientes WHERE email LIKE '%@fase2.test') AND id NOT IN (SELECT ventaId FROM dbo.BoletosEmitidos);
+    DELETE FROM dbo.Clientes WHERE email LIKE '%@fase2.test' AND id NOT IN (SELECT clienteId FROM dbo.Ventas);
+    DELETE FROM dbo.Usuarios WHERE email LIKE '%@fase2.test';
     UPDATE dbo.InventarioAsientos SET estado='disponible', BloqueoExpiraEn=NULL, ReservadoPorSessionId=NULL WHERE id IN (:ids)`,
   { replacements: { ids }, logging: false });
   socket.close();
@@ -138,7 +153,7 @@ test('compra sin reserva vigente -> 409', async () => {
 test('liberar manualmente (DELETE) y mis reservas en el mapa', async () => {
   const s = sid('lib');
   await post(`${BASE}/${EV}/reservar-temporal`, { asientoIds: [ids[7]], sessionId: s });
-  const mapa = await (await fetch(`${BASE}/${EV}/mapa-3d?sessionId=${s}`)).json();
+  const mapa = await (await fetch(`${BASE}/${EV}/mapa-3d?sessionId=${s}`, { headers: await cabeceras(s) })).json();
   assert.equal(mapa.misReservas.length, 1);
   const r = await (await post(`${BASE}/${EV}/reservar-temporal`, { sessionId: s }, 'DELETE')).json();
   assert.deepEqual(r.liberados, [ids[7]]);

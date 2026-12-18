@@ -132,7 +132,7 @@ export default function App() {
                 </button>
               </div>
             ) : areaActual ? (
-              <PanelArea key={`${d.eventoId}-${areaSel}`} area={areaActual} libres={libresArea} mios={miosArea} maxPorCompra={MAX_ASIENTOS - d.mias.size}
+              <PanelArea key={`${d.eventoId}-${areaSel}`} area={areaActual} libres={libresArea} mios={miosArea} maxPorCompra={areaActual.tipo === 'PALCO' ? Infinity : MAX_ASIENTOS - [...d.mias.keys()].filter((i) => !(i >= nCat && d.extras.current.info[i - nCat]?.tipo === 'PALCO')).length}
                 onReservar={d.reservar} onQuitar={(ids) => ids.forEach((i) => d.liberar(i))} onCerrar={() => setAreaSel(null)} />
             ) : <div />}
             {d.disp && <ChatConcierge eventoId={d.eventoId} camara={{ nivel, sectorId: sectorActual, asientoId: seleccionado ? d.disp.inventarioId[puesto] : null }} onAcciones={alAcciones} />}
