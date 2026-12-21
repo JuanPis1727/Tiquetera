@@ -65,7 +65,7 @@ export default function Puerta() {
           </div>
         ) : (<>
           <h1 className="text-2xl font-bold">Validar boleta</h1>
-          <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (texto.trim()) validar(texto); }}>
+          <form className="mt-4 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); if (texto.trim()) validar(texto); }}>
             <input ref={entrada} autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Escanea o pega el código (TQ1.…)" aria-label="Código QR"
               className="flex-1 rounded-lg border border-white/10 bg-slate-800 px-3 py-2.5 font-mono text-sm outline-none focus:border-emerald-400" />
             <button className="rounded-lg bg-emerald-500 px-5 font-semibold text-slate-950 hover:bg-emerald-400">Validar</button>

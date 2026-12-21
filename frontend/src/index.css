@@ -2,5 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
-html, body, #root { height: 100%; margin: 0; }
-body { background: #0f172a; color: #fff; font-family: ui-sans-serif, system-ui, sans-serif; overflow: hidden; }
+html, body, #root { height: 100%; height: 100dvh; margin: 0; } /* dvh: el alto real en móviles con barra de direcciones */
+body { background: #0f172a; color: #fff; font-family: ui-sans-serif, system-ui, sans-serif; overflow: hidden; -webkit-text-size-adjust: 100%; }
+button, select, input, textarea { touch-action: manipulation; } /* sin demora ni zoom al tocar */
+
+/* Tablas del panel: en pantallas pequeñas cada fila pasa a ser una tarjeta con la etiqueta de cada dato */
+@media (max-width: 1023px) {
+  .tabla-movil, .tabla-movil tbody, .tabla-movil tr, .tabla-movil td { display: block; }
+  .tabla-movil thead { display: none; }
+  .tabla-movil tr { padding: 0.75rem 1rem; }
+  .tabla-movil td { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.2rem 0 !important; text-align: right !important; }
+  .tabla-movil td[data-label]::before { content: attr(data-label); flex-shrink: 0; color: #94a3b8; font-size: 0.7rem; letter-spacing: 0.05em; text-transform: uppercase; text-align: left; }
+  .tabla-movil td[colspan] { display: block; text-align: center !important; }
+}
+
+.sin-barra { scrollbar-width: none; }
+.sin-barra::-webkit-scrollbar { display: none; }

@@ -1,6 +1,7 @@
 const express = require('express');
 const { Router } = express;
 const imagenes = require('../Services/imagenesService');
+const crud = require('../Services/crudAdminService');
 const { asyncHandler } = require('../../middleware/middleware');
 const { body, param, query } = require('express-validator');
 const c = require('../Controllers/eventoscontroller');
@@ -31,6 +32,14 @@ router.post('/', soloAdmin,
   validar, c.crearEvento);
 
 router.delete('/:eventoId', soloAdmin, idEvento, validar, c.eliminarEvento);
+
+// Organizador: editar nombre, descripción, fecha y estado de un evento
+router.patch('/:eventoId', soloAdmin, idEvento,
+  body('nombre').optional().isString().trim().isLength({ min: 3, max: 200 }),
+  body('descripcion').optional({ nullable: true }).isString().isLength({ max: 1000 }),
+  body('fechaInicio').optional().isISO8601(),
+  body('estado').optional().isIn(crud.ESTADOS_EVENTO), validar,
+  asyncHandler(async (req, res) => { res.json(await crud.actualizarEvento(req.params.eventoId, req.body)); }));
 
 // Foto de portada: el cuerpo es el archivo mismo (image/jpeg, image/png o image/webp), hasta 4 MB
 router.put('/:eventoId/imagen', soloAdmin, idEvento, validar, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '4mb' }),

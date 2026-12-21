@@ -5,6 +5,7 @@ import { useSesion } from '../../lib/sesion.js';
 
 export default function ResumenCompra({ extras, catalogo, precio, mias, onQuitar, onVolar, onVence, onComprar, compra, onCerrarCompra }) {
   const [modal, setModal] = useState(false);
+  const [lista, setLista] = useState(false);   // celular: detalle de puestos desplegado
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState(null);
   const cuenta = useSesion()?.usuario;
@@ -24,13 +25,16 @@ export default function ResumenCompra({ extras, catalogo, precio, mias, onQuitar
 
   return (
     <>
-      <aside className="pointer-events-auto w-80 rounded-2xl border border-white/10 bg-slate-900/85 p-4 shadow-xl backdrop-blur">
-        <div className="mb-3 flex items-center justify-between">
+      <aside aria-label="Tu compra" className="pointer-events-auto fixed inset-x-2 bottom-2 z-20 rounded-2xl border border-white/10 bg-slate-900/95 p-3 shadow-2xl backdrop-blur md:static md:inset-auto md:w-80 md:bg-slate-900/85 md:p-4 md:shadow-xl">
+        <div className="flex items-center justify-between md:mb-3">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-300">Tu compra</h2>
-          <Temporizador mias={mias} onVence={onVence} />
+          <div className="flex items-center gap-2">
+            <Temporizador mias={mias} onVence={onVence} />
+            {items.length > 0 && <button type="button" aria-expanded={lista} onClick={() => setLista((v) => !v)} className="rounded-lg bg-white/10 px-2.5 py-1.5 text-xs md:hidden">{lista ? 'Ocultar' : 'Ver'} {lista ? '▾' : '▴'}</button>}
+          </div>
         </div>
-        {!items.length && <p className="py-4 text-sm text-slate-400">Toca un puesto verde para verlo desde tu silla y seleccionarlo.</p>}
-        <ul className="max-h-60 space-y-2 overflow-y-auto pr-1">
+        {!items.length && <p className="pt-1 text-sm text-slate-400 md:py-4">Toca un puesto verde para verlo desde tu silla y seleccionarlo.</p>}
+        <ul className={`mt-2 max-h-[40dvh] space-y-2 overflow-y-auto pr-1 md:mt-0 md:max-h-60 ${lista ? 'block' : 'hidden'} md:block`}>
           {items.map((i) => (
             <li key={i.idx} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-3 py-2 text-sm">
               <button type="button" className="text-left hover:text-emerald-300" onClick={() => onVolar(i.idx)}>
@@ -41,12 +45,12 @@ export default function ResumenCompra({ extras, catalogo, precio, mias, onQuitar
             </li>
           ))}
         </ul>
-        <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-3">
+        <div className={`mt-2 flex items-center justify-between border-t border-white/10 pt-2 md:mt-3 md:pt-3 ${items.length ? '' : 'max-md:hidden'}`}>
           <span className="text-sm text-slate-300">{items.length} puesto{items.length === 1 ? '' : 's'}</span>
           <span className="text-lg font-semibold">{cop(total)}</span>
         </div>
         <button type="button" disabled={!items.length} onClick={() => setModal(true)}
-          className="mt-3 w-full rounded-xl bg-emerald-500 py-2.5 font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400">
+          className="mt-2 w-full rounded-xl bg-emerald-500 py-2.5 font-semibold max-md:disabled:hidden md:mt-3 text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400">
           Continuar con la compra
         </button>
       </aside>

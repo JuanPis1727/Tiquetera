@@ -11,7 +11,7 @@ export default function PanelArea({ area, libres, mios, maxPorCompra, onReservar
   const n = Math.min(Math.max(1, cantidad), Math.max(1, tope));
 
   return (
-    <section className="pointer-events-auto w-72 rounded-2xl border border-white/10 bg-slate-900/90 p-4 shadow-xl backdrop-blur" aria-label={area.nombre}>
+    <section className="pointer-events-auto w-full rounded-2xl md:w-72 border border-white/10 bg-slate-900/90 p-4 shadow-xl backdrop-blur" aria-label={area.nombre}>
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="text-xs uppercase tracking-wide text-slate-400">{TIPO[area.tipo]}</div>

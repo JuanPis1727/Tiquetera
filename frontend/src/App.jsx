@@ -105,8 +105,8 @@ export default function App() {
         )}
       </div>
 
-      <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-2 md:p-3">
+        <div className="flex flex-wrap items-start justify-between gap-2 md:gap-3">
           <BarraSuperior recintos={d.recintos} ubicacionId={d.ubicacionId} onUbicacion={(id) => { setNivel("general"); setPuesto(null); d.setUbicacionId(id); }}
             fechas={d.fechas} eventoId={d.eventoId} onFecha={(id) => { setAreaSel(null); d.setEventoId(id); }} nivel={nivel}
             onGeneral={() => { setDestacados(VACIO); visor.current?.general(); }}
@@ -119,9 +119,9 @@ export default function App() {
         </div>
 
         {(
-          <div className="flex items-end justify-between gap-3">
+          <div className={`flex flex-col-reverse items-stretch gap-2 md:mb-0 md:flex-row md:items-end md:justify-between md:gap-3 ${d.mias.size ? 'mb-40' : 'mb-20'}`}>
             {seleccionado ? (
-              <div className="pointer-events-auto rounded-2xl border border-white/10 bg-slate-900/90 p-4 shadow-xl backdrop-blur">
+              <div className="pointer-events-auto w-full rounded-2xl border border-white/10 bg-slate-900/90 p-3 shadow-xl backdrop-blur md:w-auto md:p-4">
                 <div className="text-xs uppercase tracking-wide text-slate-400">Vista desde tu puesto</div>
                 <div className="font-semibold">{nombreTribuna(sectorPorId.get(a.sectorId[puesto])?.tribuna)} · Sector {sectorPorId.get(a.sectorId[puesto])?.numeroSector}</div>
                 <div className="text-sm text-slate-300">Fila {a.fila[puesto]} · Puesto {a.numero[puesto]} · {cop(d.precio[puesto])}</div>

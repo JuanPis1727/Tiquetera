@@ -29,13 +29,13 @@ export default function ChatConcierge({ eventoId, camara, onAcciones }) {
   if (!abierto) {
     return (
       <button type="button" onClick={() => setAbierto(true)}
-        className="pointer-events-auto rounded-full bg-emerald-500 px-5 py-3 font-semibold text-slate-950 shadow-lg hover:bg-emerald-400">
-        Asistente de puestos
+        className="pointer-events-auto self-end rounded-full bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg hover:bg-emerald-400 md:px-5 md:py-3 md:text-base">
+        Asistente<span className="hidden sm:inline"> de puestos</span>
       </button>
     );
   }
   return (
-    <section className="pointer-events-auto flex h-[26rem] w-96 max-w-[92vw] flex-col rounded-2xl border border-white/10 bg-slate-900/95 shadow-2xl backdrop-blur">
+    <section className="pointer-events-auto flex h-[min(26rem,55dvh)] w-full flex-col md:w-96 rounded-2xl border border-white/10 bg-slate-900/95 shadow-2xl backdrop-blur">
       <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
         <h2 className="text-sm font-semibold">Asistente de puestos</h2>
         <button type="button" aria-label="Cerrar asistente" onClick={() => setAbierto(false)} className="text-slate-400 hover:text-white">✕</button>

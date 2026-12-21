@@ -21,10 +21,12 @@ const fechaLocalMin = () => { const d = new Date(Date.now() + 36e5); d.setMinute
 
 /** Asistente para crear un evento: recinto → datos → tarima (conciertos) → precios por localidad → resumen. */
 import SelectorFoto from './SelectorFoto.jsx';
+import Autocompletar from './Autocompletar.jsx';
+import { PAISES, ciudadesDe, departamentoDe, departamentosDe, norm } from '../../lib/geografia.js';
 
 export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicacion, catalogo, sinModelo, onBorrador, registrarSeleccion, verDesde, onCerrar, onCreado }) {
   const [paso, setPaso] = useState(0);
-  const [busqueda, setBusqueda] = useState('');
+  const [ubic, setUbic] = useState({ pais: 'Colombia', departamento: '', ciudad: '' }); // filtros de ubicación del paso «Recinto»
   const [datos, setDatos] = useState({ nombre: '', tipo: 'CONCIERTO', fecha: '', descripcion: '' });
   const [foto, setFoto] = useState(null);     // archivo de la portada (opcional)
   const [tarima, setTarima] = useState(null);
@@ -91,7 +93,20 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
   const ingreso = localidades.reduce((t, l) => t + l.vendible * (Number(precios[l.tribuna]) || 0), 0) + ingresoAreas;
 
   const recinto = recintos.find((r) => r.id === ubicacionId);
-  const visibles = recintos.filter((r) => `${r.nombre} ${r.ciudad}`.toLowerCase().includes(busqueda.toLowerCase()));
+  // La lista de estadios se acota en vivo con lo que se escribe (coincidencia parcial, sin tildes)
+  // «Cartagena» debe encontrar «Cartagena de Indias» y al revés
+  const coincide = (valor, dato) => !norm(valor) || norm(dato).includes(norm(valor)) || (!!norm(dato) && norm(valor).includes(norm(dato)));
+  const visibles = recintos.filter((r) => coincide(ubic.pais, r.pais) && coincide(ubic.departamento, r.departamento) && coincide(ubic.ciudad, r.ciudad));
+  const cambiarUbic = (campo) => (texto, elegido) => setUbic((u) => {
+    const n = { ...u, [campo]: texto };
+    if (campo === 'pais') { // al cambiar de país se descartan el departamento y la ciudad que ya no le corresponden
+      if (!departamentosDe(texto).some((d) => norm(d) === norm(u.departamento))) n.departamento = '';
+      if (!ciudadesDe(texto, '').some((c) => norm(c) === norm(u.ciudad))) n.ciudad = '';
+    }
+    if (campo === 'departamento' && !ciudadesDe(n.pais, texto).some((c) => norm(c) === norm(u.ciudad))) n.ciudad = '';
+    if (campo === 'ciudad' && elegido && !n.departamento) n.departamento = departamentoDe(n.pais, texto) ?? '';
+    return n;
+  });
 
   const puedeAvanzar = () => {
     if (actual === 'Recinto') return !!catalogo && !sinModelo;
@@ -127,7 +142,7 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
   const sectoresOcultos = [...ocultos].map((id) => geo.get(id)).filter(Boolean);
 
   return (
-    <section className="pointer-events-auto flex max-h-full w-[30rem] max-w-[96vw] flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-900/95 shadow-2xl backdrop-blur" aria-label="Crear evento">
+    <section className="pointer-events-auto flex w-full flex-col max-md:max-h-[68dvh] max-md:self-end md:max-h-full md:w-[30rem] md:max-w-[96vw] overflow-hidden rounded-2xl border border-white/10 bg-slate-900/95 shadow-2xl backdrop-blur" aria-label="Crear evento">
       <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
         <h2 className="text-sm font-semibold">Nuevo evento</h2>
         <button type="button" aria-label="Cerrar" onClick={onCerrar} className="text-slate-400 hover:text-white">✕</button>
@@ -141,18 +156,22 @@ export default function AsistenteEvento({ clave, recintos, ubicacionId, onUbicac
       <div className="flex-1 space-y-3 overflow-y-auto p-4 text-sm">
         {actual === 'Recinto' && (
           <>
-            <input className={campo} placeholder="Buscar estadio o ciudad…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <Autocompletar etiqueta="País" valor={ubic.pais} onCambio={cambiarUbic('pais')} opciones={PAISES} placeholder="Colombia" />
+              <Autocompletar etiqueta="Departamento" valor={ubic.departamento} onCambio={cambiarUbic('departamento')} opciones={departamentosDe(ubic.pais)} placeholder="Antioquia" />
+              <Autocompletar etiqueta="Ciudad" valor={ubic.ciudad} onCambio={cambiarUbic('ciudad')} opciones={ciudadesDe(ubic.pais, ubic.departamento)} placeholder="Medellín" />
+            </div>
             <ul className="max-h-72 space-y-1 overflow-y-auto pr-1">
               {visibles.map((r) => (
                 <li key={r.id}>
-                  <button type="button" onClick={() => onUbicacion(r.id)}
+                  <button type="button" onClick={() => { onUbicacion(r.id); setUbic({ pais: r.pais ?? ubic.pais, departamento: r.departamento ?? '', ciudad: r.ciudad ?? '' }); }}
                     className={`w-full rounded-lg border px-3 py-2 text-left ${r.id === ubicacionId ? 'border-emerald-400 bg-emerald-500/10' : 'border-white/10 bg-white/5 hover:bg-white/10'}`}>
                     <div className="font-medium">{r.nombre}</div>
-                    <div className="text-xs text-slate-400">{r.ciudad}{r.capacidad ? ` · ${r.capacidad.toLocaleString('es-CO')} puestos` : ''} · {r.tiene3D ? `${r.eventos} evento(s)` : 'modelo 3D pendiente'}</div>
+                    <div className="text-xs text-slate-400">{[r.ciudad, r.departamento, r.pais].filter(Boolean).join(', ')}{r.capacidad ? ` · ${r.capacidad.toLocaleString('es-CO')} puestos` : ''} · {r.tiene3D ? `${r.eventos} evento(s)` : 'modelo 3D pendiente'}</div>
                   </button>
                 </li>
               ))}
-              {!visibles.length && <li className="py-3 text-slate-400">Ningún recinto coincide.</li>}
+              {!visibles.length && <li className="py-3 text-slate-400">Aún no hay recintos en esa ubicación. Borra o cambia algún campo para ver los disponibles.</li>}
             </ul>
             {sinModelo && <p className="rounded-lg bg-amber-500/10 p-3 text-xs text-amber-300">«{recinto?.nombre}» aún no tiene modelo 3D, así que todavía no se pueden crear eventos ahí. Se agrega con el importador de recintos.</p>}
             {!sinModelo && !catalogo && <p className="text-xs text-slate-400">Cargando el modelo del recinto…</p>}

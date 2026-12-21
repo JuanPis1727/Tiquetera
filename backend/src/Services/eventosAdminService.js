@@ -12,7 +12,7 @@ const ALTO_PUNTO_DE_MIRA = 1.7; // el público mira a la altura de los artistas:
 
 async function listarRecintos() {
   return sel(
-    `SELECT u.id, u.nombre, u.ciudad, u.capacidad, u.Slug AS slug, u.Tiene3D AS tiene3D,
+    `SELECT u.id, u.nombre, u.ciudad, u.Departamento AS departamento, u.Pais AS pais, u.capacidad, u.Slug AS slug, u.Tiene3D AS tiene3D,
             (SELECT COUNT(*) FROM dbo.Eventos e WHERE e.ubicacionId = u.id AND e.estado = 'publicado') AS eventos
        FROM dbo.UbicacionesEvento u ORDER BY u.Tiene3D DESC, u.ciudad, u.nombre`);
 }
@@ -20,14 +20,14 @@ async function listarRecintos() {
 // Panel de administración: todos los eventos (cualquier estado) con su ocupación.
 async function listarEventosAdmin() {
   return sel(
-    `SELECT e.id, e.nombre, e.estado, e.fechaInicio, e.ImagenUrl AS imagenUrl, e.TipoEscenario AS tipoEscenario, u.id AS ubicacionId, u.nombre AS recinto, u.ciudad,
+    `SELECT e.id, e.nombre, e.descripcion, e.estado, e.fechaInicio, e.ImagenUrl AS imagenUrl, e.TipoEscenario AS tipoEscenario, u.id AS ubicacionId, u.nombre AS recinto, u.ciudad,
             SUM(CASE WHEN i.estado IN ('disponible','reservado','vendido') THEN 1 ELSE 0 END) AS aforo,
             SUM(CASE WHEN i.estado = 'vendido' THEN 1 ELSE 0 END) AS vendidos,
             SUM(CASE WHEN i.estado = 'reservado' THEN 1 ELSE 0 END) AS reservados
        FROM dbo.Eventos e
        JOIN dbo.UbicacionesEvento u ON u.id = e.ubicacionId
        LEFT JOIN dbo.InventarioAsientos i ON i.eventoId = e.id
-      GROUP BY e.id, e.nombre, e.estado, e.fechaInicio, e.ImagenUrl, e.TipoEscenario, u.id, u.nombre, u.ciudad
+      GROUP BY e.id, e.nombre, e.descripcion, e.estado, e.fechaInicio, e.ImagenUrl, e.TipoEscenario, u.id, u.nombre, u.ciudad
       ORDER BY e.fechaInicio DESC, e.id DESC`);
 }
 
@@ -203,6 +203,8 @@ async function crearEvento({ ubicacionId, nombre, descripcion, fechaInicio, tipo
 
 async function borrarEvento(eventoId) {
   await sequelize.transaction(async (t) => {
+    await run('DELETE FROM dbo.NominasEvento WHERE eventoId = :e', { e: eventoId }, t);
+    await run('DELETE FROM dbo.RendimientosEvento WHERE eventoId = :e', { e: eventoId }, t);
     await run('DELETE FROM dbo.InventarioAsientos WHERE eventoId = :e', { e: eventoId }, t);
     await run('DELETE FROM dbo.Secciones WHERE eventoId = :e', { e: eventoId }, t);
     await run('DELETE FROM dbo.EventoArea WHERE eventoId = :e', { e: eventoId }, t);

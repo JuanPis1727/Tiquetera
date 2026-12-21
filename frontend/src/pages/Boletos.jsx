@@ -82,8 +82,8 @@ function Tarjeta({ b }) {
 
   const [txt, clase] = ESTADO[estado] ?? ESTADO.valido;
   return (
-    <article className="flex gap-4 rounded-2xl border border-white/10 bg-slate-900 p-4">
-      <div className="flex w-[13.5rem] shrink-0 flex-col items-center">
+    <article className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-slate-900 p-4 sm:flex-row">
+      <div className="mx-auto flex w-[13.5rem] shrink-0 flex-col items-center sm:mx-0">
         <div className="relative rounded-xl bg-white p-1">
           <canvas ref={lienzo} width={208} height={208} className={`h-[13rem] w-[13rem] ${valida ? '' : 'opacity-10'}`} aria-label={`Código QR de la boleta ${b.id}`} />
           {!valida && <div className="absolute inset-0 grid place-items-center text-center text-sm font-bold text-slate-700">{txt}</div>}

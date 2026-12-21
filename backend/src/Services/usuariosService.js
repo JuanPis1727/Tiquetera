@@ -94,17 +94,31 @@ async function crearPersonal({ nombre, email, clave, rol }) {
   return publico(await crear({ nombre, email, clave, rol }));
 }
 
-async function actualizar(id, { rol, activo }, quien) {
+async function actualizar(id, { rol, activo, nombre, email, clave }, quien) {
   if (id === quien && ((rol && rol !== 'admin') || activo === false)) throw new ErrorHttp(400, 'No puedes quitarte el rol de administrador ni desactivar tu propia cuenta');
   if (rol !== undefined && !ROLES.includes(rol)) throw new ErrorHttp(400, 'Rol inválido');
   const [u] = await sel('SELECT id FROM dbo.Usuarios WHERE id = :id', { id });
   if (!u) throw new ErrorHttp(404, 'Usuario no encontrado');
-  await sequelize.query('UPDATE dbo.Usuarios SET rol = COALESCE(:rol, rol), activo = COALESCE(:activo, activo) WHERE id = :id',
-    { replacements: { id, rol: rol ?? null, activo: activo === undefined ? null : activo ? 1 : 0 }, logging: false });
+  if (email !== undefined) {
+    const [otro] = await sel('SELECT id FROM dbo.Usuarios WHERE email = :email AND id <> :id', { email, id });
+    if (otro) throw new ErrorHttp(409, 'Ya existe una cuenta con ese correo');
+  }
+  const hash = clave ? await hashClave(clave) : null; // restablecer la clave
+  await sequelize.query('UPDATE dbo.Usuarios SET rol = COALESCE(:rol, rol), activo = COALESCE(:activo, activo), nombre = COALESCE(:nombre, nombre), email = COALESCE(:email, email), passwordHash = COALESCE(:hash, passwordHash) WHERE id = :id',
+    { replacements: { id, rol: rol ?? null, activo: activo === undefined ? null : activo ? 1 : 0, nombre: nombre ?? null, email: email ?? null, hash }, logging: false });
   const [r] = await sel('SELECT id, nombre, email, rol, activo FROM dbo.Usuarios WHERE id = :id', { id });
   return r;
 }
 
 const yo = async (id) => { const [u] = await sel('SELECT id, nombre, email, rol FROM dbo.Usuarios WHERE id = :id AND activo = 1', { id }); return u || null; };
 
-module.exports = { hashClave, registrar, iniciarSesion, conGoogle, listar, crearPersonal, actualizar, yo, ROLES };
+async function eliminar(id, quien) {
+  if (id === quien) throw new ErrorHttp(400, 'No puedes eliminar tu propia cuenta');
+  const [u] = await sel('SELECT id FROM dbo.Usuarios WHERE id = :id', { id });
+  if (!u) throw new ErrorHttp(404, 'Usuario no encontrado');
+  const [{ n }] = await sel('SELECT (SELECT COUNT(*) FROM dbo.Ventas WHERE usuarioId = :id) + (SELECT COUNT(*) FROM dbo.LogAcceso WHERE usuarioId = :id) AS n', { id });
+  if (n > 0) throw new ErrorHttp(409, 'La cuenta tiene compras o lecturas de acceso registradas: desactívala en vez de eliminarla');
+  await sequelize.query('DELETE FROM dbo.Usuarios WHERE id = :id', { replacements: { id }, logging: false });
+}
+
+module.exports = { eliminar, hashClave, registrar, iniciarSesion, conGoogle, listar, crearPersonal, actualizar, yo, ROLES };
