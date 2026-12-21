@@ -203,6 +203,7 @@ async function crearEvento({ ubicacionId, nombre, descripcion, fechaInicio, tipo
 
 async function borrarEvento(eventoId) {
   await sequelize.transaction(async (t) => {
+    await run('DELETE FROM dbo.VentaAsientos WHERE asientoId IN (SELECT id FROM dbo.InventarioAsientos WHERE eventoId = :e)', { e: eventoId }, t);
     await run('DELETE FROM dbo.NominasEvento WHERE eventoId = :e', { e: eventoId }, t);
     await run('DELETE FROM dbo.RendimientosEvento WHERE eventoId = :e', { e: eventoId }, t);
     await run('DELETE FROM dbo.InventarioAsientos WHERE eventoId = :e', { e: eventoId }, t);
@@ -225,4 +226,4 @@ async function eliminarEvento(eventoId) {
   require('./imagenesService').quitarArchivo(ImagenUrl);
 }
 
-module.exports = { listarEventosAdmin, listarRecintos, crearEvento, eliminarEvento };
+module.exports = { listarEventosAdmin, listarRecintos, crearEvento, eliminarEvento, _comun: { validarTarima, validarAreas, insertarAreas, huellasTarima, seCruzan, rect, PRECIO_MIN, PRECIO_MAX, MAX_AREAS, ALTO_PUNTO_DE_MIRA } };

@@ -28,6 +28,7 @@ app.use('/api', autenticar); // si llega un token válido, req.usuario queda dis
 app.use('/api/auth', require('./backend/src/routes/auth'));
 app.use('/api/portada', require('./backend/src/routes/portada'));
 app.use('/api/eventos', require('./backend/src/routes/Eventos'));
+app.use('/api/pagos', require('./backend/src/routes/pagos'));
 app.use('/api/boletos', require('./backend/src/routes/boletos'));
 app.use('/api/accesos', require('./backend/src/routes/logAcceso'));
 app.use('/api/ventas', require('./backend/src/routes/ventas'));
@@ -53,12 +54,14 @@ realtime.iniciar(server, CORS_ORIGIN);
 async function iniciar() {
   await sequelize.authenticate();
   reservas.iniciarBarrido();
+  require('./backend/src/Services/pagosService').iniciarBarrido();
   await new Promise((r) => server.listen(PORT, r));
   console.log(`API Tiquetera escuchando en http://localhost:${PORT}`);
 }
 
 async function apagar() {
   reservas.detenerBarrido();
+  require('./backend/src/Services/pagosService').detenerBarrido();
   await realtime.cerrar();
   server.close();
   await sequelize.close();

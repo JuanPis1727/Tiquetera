@@ -47,6 +47,7 @@ exports.liberarReserva = asyncHandler(async (req, res) => {
 });
 
 exports.comprar = asyncHandler(async (req, res) => {
+  await require('../Services/usuariosService').exigirCorreoVerificado(req.usuario.id);
   const [nombre, ...resto] = String(req.usuario.nombre).trim().split(/\s+/);
   const cliente = { ...req.body.cliente, nombre: req.body.cliente?.nombre || nombre, apellido: req.body.cliente?.apellido || resto.join(' ') || '-', email: req.usuario.email }; // el correo es el de la cuenta
   res.status(201).json(await ventasService.comprar(eventoId(req), { ...req.body, sessionId: sesionDe(req, req.body.sessionId), cliente, usuarioId: req.usuario.id }));

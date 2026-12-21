@@ -45,7 +45,7 @@ test.before(async () => {
 test.after(async () => {
   // limpieza de todo lo que crearon las pruebas
   await sequelize.query(`DELETE FROM dbo.BoletosEmitidos WHERE asientoId IN (:ids);
-    DELETE FROM dbo.PagosTokenizados WHERE token LIKE 'tok_prueba%';
+    DELETE FROM dbo.PagosTokenizados WHERE ventaId IN (SELECT v.id FROM dbo.Ventas v JOIN dbo.Clientes c ON c.id = v.clienteId WHERE c.email LIKE '%@fase2.test');
     DELETE FROM dbo.Ventas WHERE clienteId IN (SELECT id FROM dbo.Clientes WHERE email LIKE '%@fase2.test') AND id NOT IN (SELECT ventaId FROM dbo.BoletosEmitidos);
     DELETE FROM dbo.Clientes WHERE email LIKE '%@fase2.test' AND id NOT IN (SELECT clienteId FROM dbo.Ventas);
     DELETE FROM dbo.Usuarios WHERE email LIKE '%@fase2.test';

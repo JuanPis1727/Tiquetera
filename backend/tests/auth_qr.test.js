@@ -57,6 +57,7 @@ test.after(async () => {
   if (ids.length) {
     const ventas = (await sel('SELECT id FROM dbo.Ventas WHERE usuarioId IN (:ids)', { ids })).map((v) => v.id);
     if (ventas.length) {
+      await sequelize.query('DELETE FROM dbo.Reembolsos WHERE ventaId IN (:v)', { replacements: { v: ventas }, logging: false });
       const bol = (await sel('SELECT id FROM dbo.BoletosEmitidos WHERE ventaId IN (:v)', { v: ventas })).map((b) => b.id);
       if (bol.length) await sequelize.query('DELETE FROM dbo.LogAcceso WHERE boletoId IN (:b)', { replacements: { b: bol }, logging: false });
       await sequelize.query('DELETE FROM dbo.LogAcceso WHERE usuarioId IN (:ids)', { replacements: { ids }, logging: false });

@@ -62,7 +62,8 @@ router.delete('/:eventoId/reservar-temporal', requiereLogin, idEvento, session,
 router.post('/:eventoId/comprar', requiereLogin, idEvento, session,
   body('cliente.nombre').optional().isString().trim().notEmpty(),
   body('cliente.apellido').optional().isString().trim(),
-  body('pago.token').isString().trim().isLength({ min: 8, max: 255 }).withMessage('pago.token requerido'),
+  body('pago').optional().isObject(),
+  body('pago.token').optional().isString().trim().isLength({ min: 8, max: 255 }), // solo el modo demostración lo envía
   body('pago.marca').optional().isString().isLength({ max: 20 }),
   body('pago.ultimos4').optional().matches(/^\d{4}$/),
   validar, c.comprar);
